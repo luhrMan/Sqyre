@@ -257,12 +257,7 @@ impl<'a> Surface<'a> {
                     let beside = self.beside;
                     let popup = egui::Popup::from_response(anchor).id(id);
                     let popup = match beside {
-                        Some(gap) => {
-                            // Against the bar, which is nearer the window's
-                            // edge than the other surfaces may stand.
-                            let area = area(ui.ctx()).with_min_x(anchor.rect.right() + gap);
-                            place_from(egui::RectAlign::RIGHT_START, popup, gap, area)
-                        }
+                        Some(gap) => place_beside_bar(popup, anchor.rect, gap, area(ui.ctx())),
                         None => place(popup, 0.0),
                     };
                     let popup = popup
@@ -466,6 +461,18 @@ fn place_from(
         .gap(0.0)
 }
 
+/// Stand `popup` in `area` against the left bar, whose side is `gap` from
+/// `anchor`: nearer the window's edge than the other surfaces may.
+fn place_beside_bar(
+    popup: egui::Popup<'_>,
+    anchor: egui::Rect,
+    gap: f32,
+    area: egui::Rect,
+) -> egui::Popup<'_> {
+    let area = area.with_min_x(anchor.right() + gap);
+    place_from(egui::RectAlign::RIGHT_START, popup, gap, area)
+}
+
 /// Show a placed `popup`, again when its size changed: it was placed by the
 /// last one. Returns whether it showed.
 fn show_placed(popup: egui::Popup<'_>, contents: impl FnOnce(&mut egui::Ui)) -> bool {
@@ -479,9 +486,9 @@ fn show_placed(popup: egui::Popup<'_>, contents: impl FnOnce(&mut egui::Ui)) -> 
     true
 }
 
-/// [`place`] for a `tooltip` of `anchor`. egui hangs a second tip of the
-/// same widget from the ones before it, wherever it is told to stand, so
-/// only its side is chosen.
+/// [`place`] for a `tooltip` of `anchor`, or [`place_beside_bar`] for one in
+/// the left bar. egui hangs a second tip of the same widget from the ones
+/// before it, wherever it is told to stand, so only its side is chosen.
 fn place_tooltip<'a>(
     ui: &egui::Ui,
     anchor: &egui::Response,
@@ -495,7 +502,9 @@ fn place_tooltip<'a>(
     let before = egui::AreaState::load(ctx, first).filter(|_| id != first);
     tooltip.popup = match (before, popup.get_expected_size()) {
         (Some(before), Some(size)) => {
-            let (area, before) = (area(ctx), before.rect());
+            let (mut area, before) = (area(ctx), before.rect());
+            // Under one against the left bar, it is as near the edge.
+            area.min.x = area.min.x.min(before.left());
             let side = egui::RectAlign::find_best_align(
                 sides(egui::RectAlign::BOTTOM_START),
                 area,
@@ -507,6 +516,12 @@ fn place_tooltip<'a>(
                 .align(side.unwrap_or_default())
                 .align_alternatives(&[])
                 .gap(gap)
+        }
+        _ if crate::layout::in_bar(ui) => {
+            let gap = crate::layout::bar_gap(ui, anchor.rect);
+            // Moved off the bottom edge it would name the icon above.
+            let area = area(ctx).union(anchor.rect);
+            place_beside_bar(popup, anchor.rect, gap, area)
         }
         _ => place(popup, gap),
     };

@@ -235,6 +235,15 @@ pub(crate) fn corner_limit(ui: &egui::Ui) -> f32 {
     ui.clip_rect().right() - kept
 }
 
+/// How far `anchor`, in the left bar's `ui`, is from the bar's right side,
+/// where what opens beside the bar stands. The clip will not do: the bar's
+/// foot has a narrower one.
+pub(crate) fn bar_gap(ui: &egui::Ui, anchor: egui::Rect) -> f32 {
+    let mut levels = ui.stack().iter();
+    let bar = levels.find(|level| level.kind() == Some(egui::UiKind::LeftPanel));
+    bar.map_or(0.0, |bar| (bar.max_rect.right() - anchor.right()).max(0.0))
+}
+
 /// The width of the line between the left bar and the middle.
 fn bar_line(style: &egui::Style) -> f32 {
     let line = style.visuals.widgets.noninteractive.bg_stroke;
