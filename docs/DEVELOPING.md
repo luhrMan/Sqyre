@@ -23,6 +23,8 @@ git -C worktrees/agent-1 status --short
 
 Take a free one by starting your branch in it, from the branch the work builds on: `git switch -c <branch> <base>`. When the work is committed, free it with `git switch --detach`; the branch stays. If none is free, ask instead of adding a fourth: each `target/` grows to tens of GB. To make a missing one: `git worktree add --detach --lock worktrees/agent-1`; the lock keeps Claude Code's clean-up of old worktrees away from it.
 
+Run `git worktree add` from the host, never from `/workspace` in the container: git records absolute paths, and the host has no `/workspace`. To fix one made there, run `git worktree repair worktrees/agent-1` on the host.
+
 In VS Code or Cursor, use **File → Open Folder** in the window attached to the Desktop container, with the worktree's full host path. Reopen in Container on a worktree starts a second container, which cannot see the repository. The main window leaves `worktrees/` out of search, file watching and rust-analyzer; **Rebuild Container** once to get that.
 
 In Claude Desktop, open the worktree's folder as the project and leave the Worktree toggle off: the toggle makes a new worktree for that one session instead of using these. For the same reason, do not pass `--worktree` to `claude`.
