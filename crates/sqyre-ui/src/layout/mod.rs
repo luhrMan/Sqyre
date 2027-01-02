@@ -228,7 +228,7 @@ const BAR_MARGIN: f32 = 2.0;
 /// left bar no nearer to its line than a highlight does.
 pub(crate) fn corner_limit(ui: &egui::Ui) -> f32 {
     let kept = if in_bar(ui) {
-        bar_line(ui) + BAR_MARGIN
+        bar_line(ui.style()) + BAR_MARGIN
     } else {
         0.0
     };
@@ -236,8 +236,26 @@ pub(crate) fn corner_limit(ui: &egui::Ui) -> f32 {
 }
 
 /// The width of the line between the left bar and the middle.
-fn bar_line(ui: &egui::Ui) -> f32 {
-    ui.visuals().widgets.noninteractive.bg_stroke.width.round()
+fn bar_line(style: &egui::Style) -> f32 {
+    let line = style.visuals.widgets.noninteractive.bg_stroke;
+    line.width.round()
+}
+
+/// The width of the window's own line, which is drawn over the left bar's
+/// outer side.
+fn window_line(style: &egui::Style) -> f32 {
+    style.visuals.window_stroke.width.round()
+}
+
+/// What an icon's highlight and the lines at its sides take of the left bar.
+fn bar_taken(style: &egui::Style) -> f32 {
+    let highlight = sqyre_theme::Size::Icon.points() + style.spacing.button_padding.x * 2.0;
+    highlight + bar_line(style) + window_line(style)
+}
+
+/// The width of the left bar in a window `window` wide.
+pub(crate) fn bar_width(style: &egui::Style, window: f32) -> f32 {
+    (window * BAR_SHARE).max(bar_taken(style) + BAR_MARGIN * 2.0)
 }
 
 /// Show `contents` in the left bar, beside the middle (`layout.md`): always
@@ -248,19 +266,12 @@ fn bar_line(ui: &egui::Ui) -> f32 {
     reason = "renderer-owned panel placement (layout is a permitted site)"
 )]
 pub(crate) fn show_bar(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
-    let icon = sqyre_theme::Size::Icon.points();
-    // The line at its edge is part of its width, and the window's own line is
-    // drawn over its other side.
-    let line = bar_line(ui);
-    let window_line = ui.visuals().window_stroke.width.round();
-    let highlight = icon + ui.spacing().button_padding.x * 2.0;
-    let taken = highlight + line + window_line;
-    let width = (ui.max_rect().width() * BAR_SHARE).max(taken + BAR_MARGIN * 2.0);
-    let side = (width - taken) / 2.0;
+    let width = bar_width(ui.style(), ui.max_rect().width());
+    let side = (width - bar_taken(ui.style())) / 2.0;
     let mut frame = panel_frame(ui);
     let margin = frame.inner_margin.leftf().min(side);
     let margin = margin.max(BAR_MARGIN);
-    frame.inner_margin.left = (margin + window_line) as i8;
+    frame.inner_margin.left = (margin + window_line(ui.style())) as i8;
     frame.inner_margin.right = margin as i8;
     let id = ui.make_persistent_id("sqyre-left");
     egui::Panel::left(id)

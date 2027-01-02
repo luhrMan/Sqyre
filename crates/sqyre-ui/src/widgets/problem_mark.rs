@@ -100,10 +100,6 @@ fn edge_mark(
     let response = ui.interact(at, id, egui::Sense::click());
     super::labeled(&response, egui::Role::Button, true, mark.text());
     crate::surface::tip(ui, &response, mark.text());
-    // Opaque, so that it reads over the icon.
-    let pen = super::drawn::Pen::new(ui.painter());
-    let radius = super::drawn::Points::from(sqyre_theme::Radius::Xs);
-    pen.rect_filled(at, radius, ui.visuals().panel_fill);
     let color = mark_kind(mark).color(ui, theme);
     super::icon::paint(ui.painter(), at, &MARK_ICON, color);
     go_on_click(&response, mark, intents);
