@@ -4,9 +4,11 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_ui::{Path, Segment, SidePanel};
+use sqyre_domain::{kind, EntityId};
+use sqyre_ui::{Path, Segment, Submenu};
 
-use crate::settings;
+use crate::macros::MacroEdits;
+use crate::unsaved::Edits;
 use crate::view::macros::{templates_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
@@ -22,7 +24,9 @@ use crate::SqyreApp;
 pub(crate) enum Surface {
     /// A popup of the action tree's toolbar.
     TreePopup,
-    /// The macros to start from.
+    /// A submenu of the left bar.
+    Submenu,
+    /// The macros to start from, in the list's submenu.
     Templates,
     Logs,
     Palette,
@@ -46,8 +50,9 @@ pub(crate) enum Surface {
 }
 
 impl Surface {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::TreePopup,
+        Self::Submenu,
         Self::Templates,
         Self::Logs,
         Self::Palette,
@@ -65,7 +70,8 @@ impl Surface {
     ];
 
     /// The surface that is opened, closed or confirmed at `path`. A delete's
-    /// prompt is at the path of what it deletes, so it is not among them.
+    /// prompt is at the path of what it deletes, so it is not among them, nor
+    /// is a submenu, which has an intent of its own.
     pub(crate) fn at(path: &Path) -> Option<Self> {
         let whole = [
             (Self::Templates, templates_path()),
@@ -102,10 +108,14 @@ impl Surface {
 impl SqyreApp {
     /// Every opening goes through here: `opened` is opening from
     /// inside `from` (`None`: from the page, or by itself), so every
-    /// other open surface closes.
+    /// other open surface closes. The submenu a name is typed in stays under
+    /// it: the name would be lost with its field.
     pub(crate) fn opening(&mut self, opened: Surface, from: Option<Surface>) {
+        let typed_in = self
+            .is_unsaved(Edits::Macro(MacroEdits::Name))
+            .then_some(Surface::Submenu);
         for surface in Surface::ALL {
-            if surface != opened && Some(surface) != from {
+            if ![Some(opened), from, typed_in].contains(&Some(surface)) {
                 self.close_surface(surface);
             }
         }
@@ -122,11 +132,35 @@ impl SqyreApp {
         }
     }
 
-    /// Open the templates in the macro list's panel, which opens too.
+    /// Open the submenu `of` the left bar, in place of the open one.
+    pub(crate) fn open_submenu(&mut self, of: Submenu) {
+        if self.submenu.as_ref() != Some(&of) {
+            self.close_submenu();
+        }
+        self.opening(Surface::Submenu, None);
+        self.submenu = Some(of);
+    }
+
+    /// Close the left bar's submenu and end the search in it: the bar shows
+    /// every icon again. The settings' search goes on, as it picks out
+    /// settings in the middle too.
+    pub(crate) fn close_submenu(&mut self) {
+        if self.submenu.take().is_some() {
+            self.macros.leave_list(&self.core.library);
+            self.data.leave_list(&self.core);
+        }
+    }
+
+    /// Whether the open submenu lists macro `id`.
+    pub(crate) fn lists_macro(&self, id: Option<EntityId<kind::Macro>>) -> bool {
+        let open = self.submenu.as_ref().zip(id);
+        open.is_some_and(|(submenu, id)| self.macros.lists(submenu, id))
+    }
+
+    /// Open the templates in place of the macro list, in its submenu.
     pub(crate) fn open_templates(&mut self) {
         if self.page == PageKind::Macros {
-            self.opening(Surface::Templates, None);
-            settings::open_panel(&mut self.core, SidePanel::Left);
+            self.open_submenu(Submenu::List);
             self.macros.open_templates();
         }
     }
@@ -165,6 +199,7 @@ impl SqyreApp {
     pub(crate) fn close_surface(&mut self, surface: Surface) {
         match surface {
             Surface::TreePopup => self.macros.close_popup(),
+            Surface::Submenu => self.close_submenu(),
             Surface::Templates => self.macros.close_templates(),
             Surface::Logs => self.logs.close(),
             Surface::Palette => self.palette.close(),

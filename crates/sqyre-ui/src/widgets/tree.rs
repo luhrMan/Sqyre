@@ -851,6 +851,8 @@ impl<Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static>
 pub(crate) struct ShellOutcome<Id> {
     /// The rows a click or key selected, or none.
     pub selected: Vec<Id>,
+    /// An arrow key selected them, stepping through the rows.
+    pub stepped: bool,
     /// Empty space of the tree was clicked.
     pub cleared: bool,
     pub toggled: Vec<Id>,
@@ -921,9 +923,7 @@ where
         widths,
     } = shown;
     let id = ui.make_persistent_id(path);
-    // With room for icons alone, every row starts at the edge (`layout.md`).
-    let narrow = crate::layout::narrow(ui);
-    let indent = if narrow { Points::ZERO } else { indent() };
+    let indent = indent();
     let mut state = TreeViewState::<Id>::load(ui, id).unwrap_or_default();
     for row in rows {
         if let Some(open) = row.open {
@@ -938,6 +938,7 @@ where
     let selectable = |node: &Id| by_id.get(node).is_some_and(|&index| rows[index].selectable);
     let mut outcome = ShellOutcome {
         selected: Vec::new(),
+        stepped: false,
         cleared: false,
         toggled: Vec::new(),
         actions: Vec::new(),
@@ -996,6 +997,7 @@ where
                 let target = visible[next].clone();
                 state.set_one_selected(target.clone());
                 outcome.selected = vec![target.clone()];
+                outcome.stepped = true;
                 reveal = Some(target);
             }
         }
@@ -1183,6 +1185,11 @@ fn plain_arrow(ctx: &egui::Context) -> Option<i32> {
             _ => None,
         })
     })
+}
+
+/// How many of `rows`, whose caller says which dirs are open, show.
+pub(crate) fn shown_lines<Id>(rows: &[ShellRow<Id>]) -> usize {
+    visible_rows(rows, &|row| row.open.unwrap_or(true)).len()
 }
 
 /// The rows the view builds: every row not under a closed dir, in

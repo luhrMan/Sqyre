@@ -12,7 +12,7 @@ use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op, Settings, UiSettings};
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, DescribedOption, HotkeyMark, Path, Problem, ProblemMark,
-    Problems, Segment,
+    Problems, Segment, Submenu,
 };
 
 use super::{action_error_path, macro_in, saved_problems, templates, MacroId, Selection};
@@ -20,7 +20,9 @@ use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
-use crate::view::macros::{HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView};
+use crate::view::macros::{
+    groups, HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView, FAVORITES,
+};
 
 /// The macro list. Which macro is selected is told to it.
 pub(super) struct MacroList {
@@ -112,6 +114,17 @@ fn marking_rows(rows: &[MacroListRow]) -> BTreeMap<usize, usize> {
     marking
 }
 
+/// Where the first row of macro `id` is in `rows`.
+fn row_of(rows: &[MacroListRow], id: MacroId) -> Option<usize> {
+    let mut rows = rows.iter();
+    rows.position(|row| matches!(row, MacroListRow::Macro { id: of, .. } if *of == id))
+}
+
+/// Whether macro `id` has a row in `rows`.
+pub(super) fn holds(rows: &[MacroListRow], id: MacroId) -> bool {
+    row_of(rows, id).is_some()
+}
+
 /// A macro that loads.
 struct Listed {
     id: MacroId,
@@ -171,10 +184,6 @@ pub(super) fn duplicate(core: &mut Core, id: MacroId) -> Option<MacroId> {
     let target = core.library.handle.library().target::<kind::Macro>(id)?;
     commit_new_macro(core, Op::duplicate(target), &Path::macro_(id))
 }
-
-/// The collapse key of the favorites' group. A tag's is the spelling of a
-/// `NameKey`, so none is this.
-const FAVORITES: &str = "favorites";
 
 impl Listed {
     /// Its row, in the group whose rows stand at `depth`.
@@ -550,18 +559,30 @@ impl MacroList {
         }
     }
 
+    /// The rows that `submenu` of the left bar lists, closed groups' too.
+    pub(super) fn rows_in(&self, submenu: &Submenu) -> &[MacroListRow] {
+        match submenu {
+            Submenu::List => &self.open.rows,
+            Submenu::Group(of) => groups(&self.open.rows)
+                .find(|group| group.key == of)
+                .map_or(&[], |group| group.rows),
+        }
+    }
+
+    /// Drop the search, if there is one.
+    pub(super) fn end_search(&mut self, data: &LibraryData) {
+        if !std::mem::take(&mut self.query).is_empty() {
+            self.rebuild_rows(data);
+        }
+    }
+
     /// Show the row of macro `id`: a search that hides it is cleared, and
     /// the groups around it open.
     pub(super) fn reveal(&mut self, data: &LibraryData, id: MacroId) {
-        let at = |rows: &[MacroListRow]| {
-            let mut rows = rows.iter();
-            rows.position(|row| matches!(row, MacroListRow::Macro { id: of, .. } if *of == id))
-        };
-        if at(&self.open.rows).is_none() {
-            self.query.clear();
-            self.rebuild_rows(data);
+        if !holds(&self.open.rows, id) {
+            self.end_search(data);
         }
-        let above = at(&self.open.rows).map_or(&[][..], |at| &self.open.rows[..at]);
+        let above = row_of(&self.open.rows, id).map_or(&[][..], |at| &self.open.rows[..at]);
         let mut inside = usize::MAX;
         for row in above.iter().rev() {
             if let MacroListRow::Group { key, depth, .. } = row {
@@ -623,7 +644,7 @@ impl MacroList {
         hotkey_tags: &'a mut Vec<TagName>,
         compact_headers: bool,
         may_change: bool,
-        templates_open: &'a mut bool,
+        templates_open: bool,
     ) -> MacroListView<'a> {
         MacroListView {
             macros: &self.open.rows,

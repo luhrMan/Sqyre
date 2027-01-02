@@ -158,9 +158,9 @@ fn slice_page_renders_and_save_round_trips() {
     let (app, _dir, macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     assert!(harness.has_label_contains("Farm"), "macro list renders");
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     assert!(harness.has_label_contains("Image Search"), "tree renders");
     crate::test_support::show_right(&mut harness);
     assert!(harness.has_label("Save action"), "form renders");
@@ -238,6 +238,8 @@ fn accessible_names_over_the_root_and_macros_page() {
     let (app, _dir, _, _) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run();
+    assert!(harness.has_label("All macros"), "the list's icon is named");
+    crate::test_support::show_list(&mut harness);
     // `label_rects` (not `has_label`): a field label may be borne
     // by both a summary and its form, which is still named.
     for label in [
@@ -253,7 +255,7 @@ fn accessible_names_over_the_root_and_macros_page() {
             "{label} has an accessible name"
         );
     }
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     assert!(
         !harness.label_rects("Run").is_empty(),
         "Run has an accessible name"
@@ -281,7 +283,7 @@ fn accessible_names_over_the_root_and_macros_page() {
     // the Macros page showing.
     harness.click_label("Macros");
     harness.run();
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     assert_eq!(harness.state().page, PageKind::Macros);
     assert!(
         harness.has_label_contains("Farm"),
@@ -289,27 +291,12 @@ fn accessible_names_over_the_root_and_macros_page() {
     );
 }
 
-/// The side panels open and close and their open
-/// state is saved, nothing else about them (shell.md): the
-/// list and the form leave their panels, widths stay egui's.
+/// The right panel opens and closes and its open state is saved, nothing
+/// else about it (shell.md): the form leaves its panel, widths stay egui's.
 #[test]
-fn side_panels_close_and_their_open_state_is_saved() {
-    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
+fn the_right_panel_closes_and_its_open_state_is_saved() {
+    let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    assert!(harness.has_label("Search macros"), "the list panel shows");
-    crate::test_support::hide_left(&mut harness);
-    assert!(harness.has_label("Show left panel"), "its icons are left");
-    assert!(!harness.state().core.settings.value.ui.left_panel_open);
-    harness.click_label("Show left panel");
-    harness.run_steps(2);
-    assert!(
-        harness.has_label("Hide left panel"),
-        "the left panel reopened"
-    );
-
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
@@ -330,148 +317,72 @@ fn side_panels_close_and_their_open_state_is_saved() {
         harness.label_rects("Tolerance").is_empty(),
         "the closed panel stays closed across a derived refresh"
     );
-    crate::test_support::hide_left(&mut harness);
     let loaded = saved_settings(harness.state());
-    assert!(
-        !loaded.ui.left_panel_open && !loaded.ui.right_panel_open,
-        "the open states persisted: left {} right {}",
-        loaded.ui.left_panel_open,
-        loaded.ui.right_panel_open
-    );
+    assert!(!loaded.ui.right_panel_open, "the open state persisted");
 }
 
-/// The left panel stands beside the middle and stays while the right one
-/// slides over the middle and is closed by a click beside it (`layout.md`).
+/// The left bar stays at the window's edge, one icon wide, while the right
+/// panel slides over the middle and is closed by a click beside it, held
+/// upright on a phone too (`layout.md`).
 #[test]
-fn the_form_slides_over_the_middle_beside_the_list() {
-    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
-        let ui = &harness.state().core.settings.value.ui;
-        (ui.left_panel_open, ui.right_panel_open)
-    };
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "the list, to begin with");
-    let [_, _, right, _] = harness.label_rect("New macros").expect("New macros");
-    assert!(
-        right < 200.0,
-        "the list leaves the middle its room: {right}"
-    );
-    harness.audit_shot("left-drawer");
+fn the_form_slides_over_the_middle_beside_the_bar() {
+    use sqyre_ui::test::Harness;
+    type Window = fn(SqyreApp) -> Harness<SqyreApp>;
+    let windows: [(Window, [f32; 2], [f32; 2], &str); 2] = [
+        (
+            |app| Harness::with_size(app, [1200.0, 800.0]),
+            [1100.0, 400.0],
+            [600.0, 400.0],
+            "right-drawer",
+        ),
+        (
+            Harness::on_phone,
+            [200.0, 880.0],
+            [60.0, 450.0],
+            "phone-right-drawer",
+        ),
+    ];
+    for (window, in_form, beside, shot) in windows {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = window(app);
+        let open =
+            |harness: &Harness<SqyreApp>| harness.state().core.settings.value.ui.right_panel_open;
+        harness.run_steps(4);
+        assert!(!open(&harness));
+        let bar = harness.label_rect("Variables").expect("a view's icon");
+        assert!(bar[2] <= 20.0, "one icon wide: {bar:?}");
 
-    harness.click_label("Farm");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "selecting a macro keeps it");
-    harness.click_label("Variables");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "a view tab keeps the list");
-    harness
-        .state_mut()
-        .apply(vec![Intent::Select(Path::action(action_id))]);
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, true), "an action shows its form");
-    let [left, ..] = harness.label_rect("Select a variable").expect("the form");
-    assert!(left > right, "the form leaves the list in view: {left}");
-    harness.audit_shot("right-drawer");
+        harness.click_label("Variables");
+        harness.run_steps(4);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(4);
+        assert!(open(&harness), "an action shows its form");
+        let form = harness.label_rect("Select a variable").expect("the form");
+        assert!(form[0] > bar[2], "beside the bar: {form:?}");
+        assert_eq!(harness.label_rect("Variables"), Some(bar), "which stays");
+        harness.audit_shot(shot);
 
-    harness.click_at([1100.0, 400.0]);
-    harness.run_steps(2);
-    assert_eq!(
-        open(&harness),
-        (true, true),
-        "a click in the form is its own"
-    );
-    harness.click_at([600.0, 400.0]);
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "a click beside it closes it");
-    harness.click_label("Hide left panel");
-    harness.run_steps(2);
-    assert_eq!(
-        open(&harness),
-        (false, false),
-        "a click in the list's empty space leaves its icons"
-    );
+        harness.click_at(in_form);
+        harness.run_steps(4);
+        assert!(open(&harness), "a click in the form is its own");
+        harness.click_at(beside);
+        harness.run_steps(4);
+        assert!(!open(&harness), "a click beside it closes it");
+    }
 }
 
-/// On a phone held upright one side panel is open at a time: the list
-/// shrinks to its icons for the form, and the form goes for the list. A tap
-/// beside the form closes it (`layout.md`).
+/// On a phone a swipe over the list of actions brings the right panel out and
+/// puts it back, and selects nothing (`layout.md`).
 #[test]
-fn a_phone_held_upright_has_one_side_panel_open() {
-    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
+fn a_swipe_over_the_page_opens_and_closes_the_right_panel() {
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::on_phone(app);
-    let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
-        let ui = &harness.state().core.settings.value.ui;
-        (ui.left_panel_open, ui.right_panel_open)
-    };
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "the list, to begin with");
-    let [_, _, right, _] = harness.label_rect("New macros").expect("New macros");
-    assert!(right <= 350.0, "the list leaves a strip free: {right}");
-    harness.audit_shot("phone-left-drawer");
-
-    harness.click_label("Farm");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "selecting a macro keeps it");
-    harness.click_label("Variables");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "a view tab keeps the list");
-    harness
-        .state_mut()
-        .apply(vec![Intent::Select(Path::action(action_id))]);
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (false, true), "an action shows its form");
-    let [left, ..] = harness.label_rect("Select a variable").expect("the form");
-    assert!(left >= 61.0, "the form leaves a strip free: {left}");
-    harness.audit_shot("phone-right-drawer");
-    harness.click_label("Show left panel");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "the list in its place");
-    harness.click_label("Show right panel");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (false, true), "and the form in its place");
-
-    harness.finger_down([200.0, 880.0], 1);
-    harness.finger_lifts([200.0, 880.0]);
-    assert_eq!(
-        open(&harness),
-        (false, true),
-        "a tap in the form is its own"
-    );
-    harness.finger_down([60.0, 450.0], 1);
-    harness.finger_lifts([60.0, 450.0]);
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (false, false), "a tap beside it closes it");
-}
-
-/// On a phone a swipe over the list of actions brings the side panels out and
-/// puts them back, and selects nothing (`layout.md`).
-#[test]
-fn a_swipe_over_the_page_opens_and_closes_the_side_panels() {
-    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
-    app.core.settings.value.ui.left_panel_open = false;
-    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
-    let mut harness = sqyre_ui::test::Harness::on_phone(app);
-    let (near, far) = ([240.0, 450.0], [400.0, 450.0]);
+    let (near, far) = ([150.0, 450.0], [400.0, 450.0]);
     for (from, to, shot, open) in [
-        (near, far, "phone-left-swiped", (true, false)),
-        (
-            far,
-            [230.0, 450.0],
-            "phone-left-swiped-back",
-            (false, false),
-        ),
-        (far, [150.0, 450.0], "phone-right-swiped", (false, true)),
-        (
-            [150.0, 450.0],
-            far,
-            "phone-right-swiped-back",
-            (false, false),
-        ),
+        (far, near, "phone-right-swiped", true),
+        (near, far, "phone-right-swiped-back", false),
     ] {
         harness.finger_down(from, 1);
         for part in [0.1, 0.3, 0.6] {
@@ -483,7 +394,7 @@ fn a_swipe_over_the_page_opens_and_closes_the_side_panels() {
         harness.finger_lifts(to);
         harness.run_steps(8);
         let ui = &harness.state().core.settings.value.ui;
-        assert_eq!((ui.left_panel_open, ui.right_panel_open), open, "{shot}");
+        assert_eq!(ui.right_panel_open, open, "{shot}");
     }
 }
 
@@ -547,37 +458,24 @@ fn selecting_a_row_opens_the_right_panel_when_it_fills_it() {
     }
 }
 
-/// A double click on a side panel's edge closes it,
-/// saved open state included (shell.md).
+/// A double click on the right panel's edge closes it, saved open state
+/// included (shell.md). The left bar has no edge to drag.
 #[test]
-fn a_double_click_on_a_side_panels_edge_closes_it() {
-    let (mut app, _dir, _, _) = app_with_macro();
-    app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
+fn a_double_click_on_the_right_panels_edge_closes_it() {
+    let (app, _dir, _, _) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    let mut edges = harness.label_rects("Resize panel");
-    edges.retain(|edge| edge[3] - edge[1] > edge[2] - edge[0] && edge[0] < 1100.0);
-    edges.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    let [left] = edges[..] else {
-        panic!("the open left panel's edge: {edges:?}");
-    };
-    let middle = |r: [f32; 4]| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-    harness.double_click_at(middle(left));
-    harness.run_steps(4);
-    assert!(harness.has_label("Show left panel"), "its icons are left");
     crate::test_support::show_right(&mut harness);
     harness.run_steps(2);
     let mut edges = harness.label_rects("Resize panel");
-    edges.retain(|edge| edge[3] - edge[1] > edge[2] - edge[0] && edge[0] > 300.0);
+    edges.retain(|edge| edge[3] - edge[1] > edge[2] - edge[0]);
     let [right] = edges[..] else {
         panic!("the open right panel's edge: {edges:?}");
     };
-    harness.double_click_at(middle(right));
+    assert!(right[0] > 300.0, "{right:?}");
+    harness.double_click_at([(right[0] + right[2]) / 2.0, (right[1] + right[3]) / 2.0]);
     harness.run_steps(4);
     assert!(harness.has_label("Show right panel"));
-    let loaded = saved_settings(harness.state());
-    assert!(!loaded.ui.left_panel_open && !loaded.ui.right_panel_open);
+    assert!(!saved_settings(harness.state()).ui.right_panel_open);
 }
 
 /// The toolbar is two rows: the shield, then the commands with the
@@ -646,7 +544,7 @@ fn a_problem_marks_its_row_and_its_macros() {
     );
     // The mark follows the row's name, not in it, and its own tip says
     // each reason.
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     assert!(harness.has_label("Farm"), "the name carries no mark");
     let rows_mark = macro_rows(harness.state_mut())
         .iter()
@@ -657,13 +555,20 @@ fn a_problem_marks_its_row_and_its_macros() {
         .expect("the list row's mark");
     assert_eq!(rows_mark.text(), "Error: cannot run\nError: bad blur");
     let before = harness.label_rects(rows_mark.text()).len();
-    harness.hover_label(rows_mark.text());
+    let [_, top, right, bottom] = crate::test_support::listed(&harness, "Farm");
+    // The bar's icon and the status line have the mark too.
+    let mut marks = harness.label_rects(rows_mark.text());
+    marks.retain(|mark| mark[0] >= right && mark[1] < bottom && mark[3] > top);
+    let [[left, _, right, _]] = marks[..] else {
+        panic!("one mark after the name: {marks:?}");
+    };
+    harness.hover_at([(left + right) / 2.0, (top + bottom) / 2.0]);
     harness.run();
     assert!(
         harness.label_rects(rows_mark.text()).len() > before,
         "hovering the mark says why"
     );
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     // In the action tree the mark's tip shows alone, without the row's.
     let row_tip = "Search area";
     let named = harness.label_rects(row_tip).len();
@@ -828,7 +733,7 @@ fn the_status_line_goes_to_the_problem_it_names() {
         harness.click_label(click);
         harness.run_steps(3);
         assert_eq!(harness.state().page, PageKind::Macros, "{click}");
-        crate::test_support::show_left(&mut harness);
+        crate::test_support::show_list(&mut harness);
         assert!(harness.has_label("Farm"), "{click}: Farm shows");
         assert_eq!(
             harness.state().macros.selected_action(),
@@ -1066,6 +971,7 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
     tagged_macro(&mut app, "Wheat", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search macros", "wheat");
     harness.run_steps(2);
     assert!(
@@ -1083,6 +989,7 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
 
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search settings", "panic");
     harness.run_steps(2);
     assert_eq!(settings_view(harness.state_mut()).query, "panic");
@@ -1098,14 +1005,20 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
     );
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
+    let state = harness.state();
+    assert_eq!(state.submenu, None, "the next closes the list");
+    assert_eq!(state.page, PageKind::Settings);
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(2);
     assert_eq!(
         harness.state().page,
         PageKind::Macros,
-        "the next Esc, query empty, goes back"
+        "and the one after goes back"
     );
 
     harness.click_label("Data Editor");
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search programs", "zzz");
     harness.run_steps(2);
     assert_eq!(data_view(harness.state_mut()).lists.programs.query, "zzz");
@@ -1129,6 +1042,7 @@ fn shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not()
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search macros", "x");
     harness.run_steps(2);
     harness.press_command_test_key(sqyre_ui::test::TestKey::Z);
@@ -1174,7 +1088,7 @@ fn shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not()
 fn empty_and_no_match_states_say_so() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert!(harness.has_label("No macros yet"), "the empty list says so");
     harness.type_into_label("Search macros", "farm");
     harness.run_steps(2);
@@ -1569,7 +1483,7 @@ fn a_click_on_a_rows_mark_goes_to_the_marked_field() {
     harness.click_at([(at[0] + at[2]) / 2.0, (at[1] + at[3]) / 2.0]);
     harness.run_steps(6);
     let ui = &harness.state().core.settings.value.ui;
-    assert!(ui.right_panel_open && !ui.left_panel_open, "the form shows");
+    assert!(ui.right_panel_open, "the form shows");
     assert_eq!(
         harness.label_rects(&text).len(),
         3,

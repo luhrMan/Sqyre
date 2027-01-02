@@ -52,7 +52,7 @@ fn variables_view_marks_and_gates_a_number_start() {
         .publish(&[(EntityName::<kind::Variable>::new("count"), "41".to_string())]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Variables");
     harness.run_steps(2);
     assert_eq!(harness.state().macros.center, MacroCenterKind::Variables);
@@ -143,7 +143,7 @@ fn runtime_variables_keep_their_snapshot_order() {
     ]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Variables");
     harness.run_steps(2);
     let zeta = harness.rects_containing("zeta");
@@ -190,7 +190,7 @@ fn a_declared_variables_form_shows_on_the_right() {
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Variables");
     harness.run_steps(2);
     crate::test_support::show_right(&mut harness);
@@ -242,7 +242,7 @@ fn a_click_on_empty_space_unselects_the_variable() {
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Variables");
     harness.run_steps(2);
     harness.click_label("count: Auto");
@@ -264,7 +264,7 @@ fn builtin_rows_read_name_dash_description() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Variables");
     harness.run_steps(2);
     assert!(
@@ -341,7 +341,7 @@ fn picking_a_macro_that_does_not_load_leaves_the_variable_of_the_last_one() {
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Variables");
     harness.run_steps(2);
     harness.click_label("count: Auto");
@@ -351,12 +351,12 @@ fn picking_a_macro_that_does_not_load_leaves_the_variable_of_the_last_one() {
         !harness.rects_containing("Initial value").is_empty(),
         "count's form shows"
     );
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Bad");
     harness.run_steps(2);
     let selected = harness.state().macros.selected_broken();
     assert_eq!(selected.map(EntityName::as_str), Some("Bad"));
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Variables");
     harness.run_steps(2);
     assert_eq!(harness.state().macros.center, MacroCenterKind::Variables);

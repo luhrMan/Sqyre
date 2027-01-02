@@ -101,7 +101,7 @@ fn every_page_wraps_inside_its_panels_at_every_width() {
         let (app, _dir) = full_app();
         let mut harness = Harness::with_size(app, [width, 1000.0]);
         harness.run_steps(3);
-        crate::test_support::hide_left(&mut harness);
+        crate::test_support::hide_list(&mut harness);
         for &section in SettingsSection::ALL {
             harness.state_mut().apply(vec![
                 Intent::Select(PageKind::Settings.path()),

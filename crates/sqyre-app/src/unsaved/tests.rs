@@ -423,16 +423,17 @@ fn repair_ash_then_pick(next: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempf
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Ash");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     let yaml = macros_view(harness.state_mut()).yaml.text;
     assert!(yaml.contains("name: Ash"), "Ash as written: {yaml}");
     let ash = EntityName::<kind::Macro>::new("Ash");
     let repaired = Macro::with_meta(MacroMeta::default());
     *yaml = sqyre_serialize::encode_macro_document(&ash, &repaired).expect("encodes");
     harness.run_steps(1);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label(next);
     harness.run_steps(2);
     assert_eq!(

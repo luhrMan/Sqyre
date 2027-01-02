@@ -192,8 +192,8 @@ pub(crate) fn list_row_icon_only(
     response
 }
 
-/// A row of the left panel: its `icon` and `label`, or where there is room
-/// for icons alone the icon, with the label as tooltip (`layout.md`).
+/// A row of a few icons and names: its `icon` and `label`, or in the left bar
+/// the icon, with the label as tooltip (`layout.md`).
 pub(crate) fn panel_row(
     ui: &mut egui::Ui,
     label: &str,
@@ -201,7 +201,7 @@ pub(crate) fn panel_row(
     icon: Option<RowLead<'_>>,
     count: Option<CountBubble>,
 ) -> egui::Response {
-    if !crate::layout::narrow(ui) {
+    if !crate::layout::in_bar(ui) {
         return list_row_icon_response(ui, label, selected, icon, count);
     }
     let response = list_row_icon_only(ui, label, selected, icon, count);
@@ -617,9 +617,8 @@ pub(crate) fn search_field_beside(
         .inner
 }
 
-/// The narrowest a search field gets: in less room than this a list shows
-/// only its rows' icons (`layout.md`).
-pub(crate) fn search_field_least(ui: &egui::Ui) -> f32 {
+/// The narrowest a search field gets beside its list's buttons.
+fn search_field_least(ui: &egui::Ui) -> f32 {
     super::pair_width(ui, sqyre_theme::Size::ScrollMin.points(), 1)
 }
 
@@ -628,25 +627,14 @@ fn search_asked_id(list: &str) -> egui::Id {
     egui::Id::unique(("search-asked", list))
 }
 
-/// What stands for the search row of `list` in a panel too narrow for it:
-/// its magnifier, marked while a `query` filters the list. Returns whether
-/// to make room for the row, which then takes the keyboard.
-pub(crate) fn narrow_search(ui: &mut egui::Ui, list: &str, query: &str) -> bool {
-    let icon = ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS);
-    let filters = !query.trim().is_empty();
-    let pressed = crate::layout::narrow_column(ui, |ui| {
-        super::tab_button(ui, &icon, &format!("Search {list}"), filters)
-    });
-    let asked = pressed || slash_pressed(ui);
-    if asked {
-        super::temp::set_temp_state(ui.ctx(), search_asked_id(list), true);
-    }
-    asked
+/// Have the search of `list` take the keyboard once it shows.
+pub(crate) fn ask_search(ctx: &egui::Context, list: &str) {
+    super::temp::set_temp_state(ctx, search_asked_id(list), true);
 }
 
 /// Whether `/` was pressed outside any text field: it goes to the search
 /// (`surfaces.md`).
-fn slash_pressed(ui: &egui::Ui) -> bool {
+pub(crate) fn slash_pressed(ui: &egui::Ui) -> bool {
     !ui.ctx().text_edit_focused() && ui.input(|i| i.key_pressed(egui::Key::Slash))
 }
 
@@ -892,6 +880,21 @@ fn macro_menu_lines(menu: &GroupedMenu) -> Vec<Vec<MenuItem>> {
     std::iter::once(in_place).chain(others).collect()
 }
 
+/// The row menu of a macro's `row`, and the double click that renames it
+/// (`lists.md`): what was picked, if anything.
+pub(crate) fn macro_row_menu(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    row: &egui::Response,
+    keyed_focus: bool,
+    menu: &GroupedMenu,
+) -> Option<Command> {
+    let lines = macro_menu_lines(menu);
+    let id = ui.make_persistent_id(&menu.path);
+    let picked = row_menu(ui, theme, id, row, keyed_focus, &lines);
+    picked.or_else(|| rename_on_double_click(row, &lines[0]))
+}
+
 /// Whether a row's menu opens now, and where: on a `secondary`
 /// click on the row, or Shift+F10 while the row holds the keys
 /// (`keyed_focus`: the row widget's own focus, or the tree view's
@@ -1050,9 +1053,6 @@ pub struct GroupedListRow<Id> {
     pub icons: Vec<std::sync::Arc<[u8]>>,
     /// What pressing a group's header switches; with none it does nothing.
     pub switch: Option<GroupSwitch>,
-    /// What stands for it where there is room for no more than an icon and
-    /// it has none of `icons` (`layout.md`).
-    pub stand_in: ActionIconSpec,
     /// Whether a group header whose icons say its name shows only its
     /// count on them; its label and count stay its hover tip.
     pub compact: bool,
@@ -1104,8 +1104,8 @@ pub enum HotkeyMark {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GroupedListOutcome<Id> {
     pub selected: Option<Id>,
-    /// Empty space of the list was clicked.
-    pub away: bool,
+    /// That leaf was clicked or activated, not stepped to with an arrow.
+    pub picked: bool,
     pub toggled: Vec<Id>,
     /// The group whose switch was pressed.
     pub switched: Option<Id>,
@@ -1196,9 +1196,12 @@ pub(super) fn rename_field(
     editor.changed().then_some(RowRenameEvent::Changed)
 }
 
-/// What a row with no room for its name leads with: the first of its
-/// `icons`, or what stands in for one.
-fn narrow_lead<'a>(icons: &'a [egui::TextureId], stand_in: &'a ActionIconSpec) -> RowLead<'a> {
+/// What a row of the left bar leads with: the first of its `icons`, or what
+/// stands in for one.
+pub(crate) fn bar_lead<'a>(
+    icons: &'a [egui::TextureId],
+    stand_in: &'a ActionIconSpec,
+) -> RowLead<'a> {
     match icons.get(..1) {
         Some(first) => RowLead::Textures(first),
         None => glyph_lead(stand_in),
@@ -1246,7 +1249,7 @@ pub(crate) struct GroupedRows<'a, Id> {
 impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, Id> {
     pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
         // Under the row's button and mark, which take their own clicks.
-        if self.rows[index].group && !crate::layout::narrow(ui) {
+        if self.rows[index].group {
             self.sense_toggle(index, ui);
         }
         let problem = self.rows[index].problem.as_ref();
@@ -1303,23 +1306,17 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
             icon: switch.filter(|switch| switch.on).map(|switch| &switch.icon),
             count,
         };
-        let narrow = crate::layout::narrow(ui);
-        let compact = narrow || row.compact && end.count.is_some() && !icons.is_empty();
-        let (response, cut) = if narrow {
-            let lead = narrow_lead(icons, &row.stand_in);
-            let end = RowEnd { icon: None, ..end };
-            (row_button(ui, "", false, Some(lead), end), true)
-        } else {
-            let text = if compact { "" } else { row.label.as_str() };
-            let lead = Some(RowLead::Textures(icons));
-            // However long the name, some of the row is left to click.
-            let room = super::elide::room_before(ui, 1);
-            ui.scope(|ui| {
+        let compact = row.compact && end.count.is_some() && !icons.is_empty();
+        let text = if compact { "" } else { row.label.as_str() };
+        let lead = Some(RowLead::Textures(icons));
+        // However long the name, some of the row is left to click.
+        let room = super::elide::room_before(ui, 1);
+        let (response, cut) = ui
+            .scope(|ui| {
                 ui.set_max_width(room.max(0.0));
                 cut_row_button(ui, text, false, lead, end)
             })
-            .inner
-        };
+            .inner;
         super::selected(&response, egui::Role::Button, true, on, &name);
         if on {
             let pen = Pen::new(ui.painter());
@@ -1329,9 +1326,6 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
             pen.rect_stroke(response.rect, radius, edge, egui::StrokeKind::Inside);
         }
         match switch {
-            Some(switch) if narrow => {
-                crate::surface::tip(ui, &response, format!("{name}\n{}", switch.tip()));
-            }
             Some(switch) => crate::surface::tip(ui, &response, switch.tip()),
             None if cut || compact => crate::surface::tip(ui, &response, &name),
             None => {}
@@ -1367,12 +1361,8 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
         }
         let is_selected = self.selected == Some(&row.id);
         let icons = self.icons[index].as_slice();
-        let lead = if crate::layout::narrow(ui) {
-            Some(narrow_lead(icons, &row.stand_in))
-        } else {
-            icons.get(..1).map(RowLead::Textures)
-        };
-        let response = panel_row(ui, label, is_selected, lead, count);
+        let lead = icons.get(..1).map(RowLead::Textures);
+        let response = list_row_icon_response(ui, label, is_selected, lead, count);
         if response.has_focus() {
             self.focused.set(true);
         }
@@ -1381,10 +1371,7 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
         }
         if let Some(menu) = &row.menu {
             let keyed_focus = response.has_focus() || tree_focused;
-            let lines = macro_menu_lines(menu);
-            let id = ui.make_persistent_id(&menu.path);
-            let picked = row_menu(ui, self.theme, id, &response, keyed_focus, &lines);
-            if let Some(command) = picked.or_else(|| rename_on_double_click(&response, &lines[0])) {
+            if let Some(command) = macro_row_menu(ui, self.theme, &response, keyed_focus, menu) {
                 *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
             }
         }

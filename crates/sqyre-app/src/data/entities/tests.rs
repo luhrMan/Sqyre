@@ -211,7 +211,7 @@ fn bag_with_three_icons() -> (Harness<SqyreApp>, [DataTarget; 3], tempfile::Temp
         harness.click_label(label);
         harness.run_steps(2);
     }
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     for label in ["Items", "Bag"] {
         harness.click_label(label);
         harness.run_steps(2);
@@ -480,14 +480,13 @@ fn rename_in_any_menu_goes_to_the_name_field() {
             let item = DataSelection::Item(item).path(program);
             app.apply(vec![Intent::Select(item)]);
         } else if app.core.settings.value.ui.right_panel_open {
-            app.apply(vec![sqyre_ui::SidePanel::Right.toggle()]);
+            app.apply(vec![sqyre_ui::toggle_right_panel()]);
         }
         harness.run_steps(6);
         if matches!(target, DataTarget::Program(_)) {
-            crate::test_support::show_left(&mut harness);
             crate::test_support::hide_right(&mut harness);
         } else if matches!(target, DataTarget::Variant(_, _, _)) {
-            crate::test_support::hide_left(&mut harness);
+            crate::test_support::hide_list(&mut harness);
             crate::test_support::show_right(&mut harness);
         } else {
             crate::test_support::use_middle(&mut harness);
@@ -616,8 +615,8 @@ fn rename_does_nothing_where_a_name_is_kept() {
     assert!(!*data_view(&mut app).form.name.asked_for);
 }
 
-/// On a phone held upright Rename leads to what has the name: the middle,
-/// beside the list, for a program, the right panel for an entry in the
+/// On a phone held upright Rename leads to what has the name: the middle
+/// for a program, the right panel for an entry in the
 /// middle. A question it asks stays up (`layout.md`).
 #[test]
 fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
@@ -627,23 +626,17 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     let other = commit_program(&mut app, "Other");
     let (item, game) = (entries[0].0, entries[7].0);
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
-    app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = Harness::on_phone(app);
-    let open = |harness: &Harness<SqyreApp>| {
-        let ui = &harness.state().core.settings.value.ui;
-        (ui.left_panel_open, ui.right_panel_open)
-    };
+    let open =
+        |harness: &Harness<SqyreApp>| harness.state().core.settings.value.ui.right_panel_open;
     harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "the list, to begin with");
+    assert!(!open(&harness), "to begin with");
     rename_in_menu(&mut harness, "Game");
-    assert_eq!(open(&harness), (true, false), "the program's form");
+    assert!(!open(&harness), "the program's form");
     harness.type_text("Half");
     harness.run_steps(2);
     assert_eq!(typed_for(harness.state_mut(), game), "Half");
 
-    crate::test_support::show_left(&mut harness);
-    harness.run_steps(4);
     rename_in_menu(&mut harness, "Other");
     assert!(
         harness.state().leaving.is_some(),
@@ -651,7 +644,7 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     );
     answer(harness.state_mut(), Answer::Discard);
     harness.run_steps(6);
-    assert_eq!(open(&harness), (true, false));
+    assert!(!open(&harness));
     harness.type_text("Fresh");
     harness.run_steps(2);
     let other = DataTarget::Program(other);
@@ -665,9 +658,9 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
         Intent::Select(DataTab::Items.path()),
     ]);
     harness.run_steps(6);
-    assert_eq!(open(&harness), (true, false), "the items");
+    assert!(!open(&harness), "the items");
     rename_in_menu(&mut harness, "Bag");
-    assert_eq!(open(&harness), (false, true), "the item's form");
+    assert!(open(&harness), "the item's form");
     harness.type_text("Sack");
     harness.run_steps(2);
     assert_eq!(typed_for(harness.state_mut(), item), "Sack");

@@ -23,6 +23,7 @@ use crate::SqyreApp;
 fn open(app: &mut SqyreApp) -> Vec<Surface> {
     [
         (Surface::TreePopup, macros_view(app).popup.is_some()),
+        (Surface::Submenu, app.submenu.is_some()),
         (Surface::Templates, app.macros.shows_templates()),
         (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette.view().is_some()),
@@ -133,6 +134,7 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     let farm = app.macros.selected().expect("Farm");
     match surface {
         Surface::TreePopup => app.open_path(&TreePopup::Delays.path()),
+        Surface::Submenu => app.open_submenu(sqyre_ui::Submenu::List),
         Surface::Templates => app.open_path(&templates_path()),
         Surface::Logs => {
             let action = app.macros.selected_action().expect("an action");
@@ -189,8 +191,18 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     }
 }
 
-const ON_THE_MACROS_PAGE: [Surface; 11] = [
+/// What is open once `surface` is: the templates stand in the macro list's
+/// submenu.
+fn standing(surface: Surface) -> Vec<Surface> {
+    match surface {
+        Surface::Templates => vec![Surface::Submenu, surface],
+        _ => vec![surface],
+    }
+}
+
+const ON_THE_MACROS_PAGE: [Surface; 12] = [
     Surface::TreePopup,
+    Surface::Submenu,
     Surface::Templates,
     Surface::Logs,
     Surface::Palette,
@@ -214,12 +226,16 @@ fn opening_any_surface_closes_the_one_that_was_open() {
             }
             let (mut app, _dir) = shared_hotkey_app();
             open_one(&mut app, first);
-            assert_eq!(open(&mut app), [first], "{first:?} opened");
+            assert_eq!(open(&mut app), standing(first), "{first:?} opened");
             open_one(&mut app, second);
             if first == Surface::RunPrompt {
                 prompt_gone(&app);
             }
-            assert_eq!(open(&mut app), [second], "{second:?} over {first:?}");
+            assert_eq!(
+                open(&mut app),
+                standing(second),
+                "{second:?} over {first:?}"
+            );
             assert_eq!(
                 app.core.platform.bridges.chords.is_suspended(),
                 second == Surface::KeyRecorder,
@@ -235,7 +251,7 @@ fn loading_the_library_again_closes_what_was_open() {
     for surface in ON_THE_MACROS_PAGE.into_iter().filter(|s| s.of_page()) {
         let (mut app, _dir) = shared_hotkey_app();
         open_one(&mut app, surface);
-        assert_eq!(open(&mut app), [surface]);
+        assert_eq!(open(&mut app), standing(surface));
         app.reload_library();
         assert_eq!(open(&mut app), [], "{surface:?}");
     }
@@ -286,6 +302,22 @@ fn a_surface_opened_from_inside_another_keeps_it() {
     assert_eq!(open(&mut app), [Surface::TreePopup, Surface::KeyRecorder]);
     app.close_surface(Surface::KeyRecorder);
     assert_eq!(open(&mut app), [Surface::TreePopup]);
+}
+
+/// What opens by itself while a macro's name is typed leaves the submenu it is
+/// typed in: the name would be lost with its field.
+#[test]
+fn a_name_being_typed_keeps_its_submenu() {
+    let (mut app, _dir) = shared_hotkey_app();
+    let farm = app.macros.selected().expect("Farm");
+    crate::test_support::open_rename(&mut app, farm);
+    *crate::test_support::typed_name(&mut app) = "Half".to_string();
+    app.sync_forms();
+    ask_prompt(&mut app);
+    app.sync_forms();
+    assert_eq!(open(&mut app), [Surface::Submenu, Surface::RunPrompt]);
+    assert_eq!(*crate::test_support::typed_name(&mut app), "Half");
+    app.close_surface(Surface::RunPrompt);
 }
 
 /// A run's Prompt is asked in the window, so the window comes to the
@@ -362,10 +394,14 @@ fn a_row_menu_and_the_apps_surfaces_close_each_other() {
     harness.state_mut().open_path(&logs);
     harness.run_steps(2);
     assert_eq!(open(harness.state_mut()), [Surface::Logs]);
+    crate::test_support::show_list(&mut harness);
     harness.secondary_click_largest_label_containing("Mine");
     harness.run_steps(2);
     assert!(harness.has_label("Duplicate"), "the row menu opened");
-    assert!(open(harness.state_mut()).is_empty(), "the menu closed Logs");
+    assert!(
+        !open(harness.state_mut()).contains(&Surface::Logs),
+        "opening the list closed Logs"
+    );
 
     harness.state_mut().open_path(&logs);
     harness.run_steps(2);
@@ -423,6 +459,7 @@ fn leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none() {
     let (app, _dir) = shared_hotkey_app();
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.secondary_click_largest_label_containing("Mine");
     harness.run_steps(2);
     assert!(harness.has_label("Duplicate"), "the row menu opens");

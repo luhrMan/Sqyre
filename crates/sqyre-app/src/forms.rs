@@ -23,7 +23,8 @@ pub(crate) const ACTION_FORM: &[Segment] = &[Segment::Named("page"), Segment::Na
 pub(crate) struct Showing {
     /// It is the page on show.
     pub(crate) page: bool,
-    pub(crate) left_panel: bool,
+    /// The open submenu of the left bar lists the selected macro.
+    pub(crate) macro_row: bool,
     pub(crate) right_panel: bool,
     /// A question about unsaved edits covers the toolbar's popup.
     pub(crate) asking: bool,
@@ -78,7 +79,7 @@ impl SqyreApp {
     pub(crate) fn showing(&self, page: PageKind) -> Showing {
         Showing {
             page: self.page == page,
-            left_panel: self.core.settings.value.ui.left_panel_open,
+            macro_row: self.lists_macro(self.macros.selected()),
             right_panel: self.core.settings.value.ui.right_panel_open,
             asking: self.leaving.is_some(),
         }

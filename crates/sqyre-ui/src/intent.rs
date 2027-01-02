@@ -1,6 +1,7 @@
 //! Intents the walk emits and commands they dispatch.
 
 use crate::path::Path;
+use crate::view::Submenu;
 use sqyre_domain::{EntityKind, MonitorSlot};
 
 use crate::widgets::icon::glyph;
@@ -126,6 +127,9 @@ pub enum Intent {
     /// A widget changed a draft at `path`; derived data recomputes
     /// before the next frame.
     Edited(Path),
+    /// Open this submenu of the left bar in place of the open one, or close
+    /// that.
+    Submenu(Option<Submenu>),
     /// Make this and put it in its field.
     Make(NewEntity),
     /// Several of the action tree's rows are selected, or none.

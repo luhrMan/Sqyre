@@ -286,10 +286,7 @@ fn seen(app: &mut SqyreApp, ids: &Ids) -> Vec<(Area, String)> {
     let panic_key = format!("{:?}", settings.runtime.panic_key);
     let hotkey_tags = format!("{:?}", settings.runtime.hotkey_tag_filters);
     let ui = &settings.ui;
-    let look = format!(
-        "{} {} {}",
-        ui.ui_scale, ui.left_panel_open, ui.right_panel_open
-    );
+    let look = format!("{} {}", ui.ui_scale, ui.right_panel_open);
     let log = app.core.platform.shared.log.entries_for(ids.find).len();
     let problems: Vec<String> = {
         let problems = app.core.report.problems.lock();
@@ -851,12 +848,6 @@ const EDITS: &[Edit] = &[
         name: "zoom reset",
         before: |app, _| app.core.settings.value.ui.ui_scale = 1.5,
         path: |_| field(zoom_field(ZoomPress::Reset)),
-        reaches: &[(EVERYWHERE, &[Area::WindowLook])],
-    },
-    Edit {
-        name: "the left panel's toggle",
-        before: nothing,
-        path: |_| field("left-panel-toggle"),
         reaches: &[(EVERYWHERE, &[Area::WindowLook])],
     },
     Edit {

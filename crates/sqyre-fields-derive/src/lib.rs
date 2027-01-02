@@ -105,7 +105,7 @@ fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     let place = view_place(f)?;
                     let call = match &place {
                         Some((ViewPlace::Left, _)) => {
-                            quote!(cx.dock(#segment, &mut self.#ident);)
+                            quote!(cx.bar(#segment, &mut self.#ident);)
                         }
                         // Its view says what the closed panel's strip shows.
                         Some((ViewPlace::Right, _)) => {

@@ -4,15 +4,16 @@
 use sqyre_domain::{kind, Action, EntityId, ListSort, MacroMeta, TagName};
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
-    glyph, ActionIconSpec, ButtonKind, Command, DescribedOption, GroupSwitch, GroupedListRow,
-    GroupedMenu, HotkeyMark, Intent, Path, ProblemMark, RefOption, RowRename, RowRenameEvent,
-    Segment, ShowCx, SidePanel, SideView, StripPicture, TreeCommands, TreeNode, TreeRow, View,
+    glyph, ActionIconSpec, BarIcon, ButtonKind, Command, DescribedOption, GroupSwitch,
+    GroupedListRow, GroupedMenu, HotkeyMark, Intent, Path, ProblemMark, RefOption, RowRename,
+    RowRenameEvent, Segment, ShowCx, SideView, StripPicture, Submenu, TreeCommands, TreeNode,
+    TreeRow, View,
 };
 
 use crate::name_edit::NameEdit;
 
 /// What the macro page's middle shows (`shell.md`): one of the
-/// centre views, switched at the left panel's foot. A kind exists
+/// centre views, switched at the left bar's foot. A kind exists
 /// only once its view has landed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MacroCenterKind {
@@ -226,6 +227,23 @@ pub enum MacroListRow {
     },
 }
 
+impl MacroListRow {
+    fn depth(&self) -> usize {
+        match self {
+            Self::Group { depth, .. } | Self::Macro { depth, .. } | Self::Broken { depth, .. } => {
+                *depth
+            }
+        }
+    }
+
+    fn problem(&self) -> Option<&ProblemMark> {
+        match self {
+            Self::Group { problem, .. } | Self::Macro { problem, .. } => problem.as_ref(),
+            Self::Broken { problem, .. } => Some(problem),
+        }
+    }
+}
+
 /// One macro-list node's identity for the grouped tree view: a
 /// tag-path group by its joined key, a loaded macro by id, a
 /// macro that does not load by name.
@@ -236,6 +254,29 @@ pub enum MacroListNode {
     Broken(String),
 }
 
+/// The key of the favorites' group. A tag's is the spelling of a `NameKey`, so
+/// none is this.
+pub const FAVORITES: &str = "favorites";
+
+/// A group that stands in no other, with all its rows, its header first.
+pub struct MacroGroup<'a> {
+    pub key: &'a str,
+    pub rows: &'a [MacroListRow],
+}
+
+/// The outermost groups of the list's `rows`.
+pub fn groups(rows: &[MacroListRow]) -> impl Iterator<Item = MacroGroup<'_>> {
+    let groups = rows.chunk_by(|_, next| next.depth() > 0);
+    groups.filter_map(|rows| match rows.first()? {
+        MacroListRow::Group { key, .. } => Some(MacroGroup { key, rows }),
+        // Every macro stands in a group.
+        MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => None,
+    })
+}
+
+/// Left: the favorites' icons, then each outermost group's, whose submenu
+/// lists its macros, over the view tabs (`shell.md`). The submenu of the
+/// magnifier is the whole list.
 pub struct MacroListView<'a> {
     /// Display rows, filtered, grouped and sorted by the app.
     pub macros: &'a [MacroListRow],
@@ -252,22 +293,119 @@ pub struct MacroListView<'a> {
     pub hotkey_tags: &'a mut Vec<TagName>,
     /// A header its program's icon names shows only its count beside it.
     pub compact_headers: bool,
-    /// The centre view showing now (the left panel foot's tabs).
+    /// The centre view showing now (the tabs at the bar's foot).
     pub macro_view: MacroCenterKind,
     /// The macro whose row is a name field, if any, and what is typed.
     pub renaming: &'a mut NameEdit<EntityId<kind::Macro>>,
     /// Whether macros may be made, and the name typed saved, now.
     pub may_change: bool,
-    /// The macros to start from, and whether their popup is open.
+    /// The macros to start from, and whether they stand in for the list.
     pub templates: &'a [DescribedOption],
-    pub templates_open: &'a mut bool,
+    pub templates_open: bool,
 }
 
 impl View for MacroListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        // The view-switch tabs are this panel's pinned foot
-        // (`layout.md`): reserved before the list scrolls.
+        // The view-switch tabs are the bar's pinned foot (`layout.md`):
+        // reserved before the icons scroll.
         self.show_view_tabs(cx);
+        // The favorites have no icon of their group to mark while it is
+        // closed in the list.
+        let rows = self.macros;
+        let favorites = groups(rows).find(|group| group.key == FAVORITES);
+        let hidden = favorites.and_then(|group| group.rows[0].problem());
+        cx.bar_list("macros", false, hidden, |cx| self.show_list(cx));
+        cx.scroll_vertical(|cx| {
+            for group in groups(rows) {
+                if group.key == FAVORITES {
+                    self.show_favorites(cx, group.rows);
+                } else {
+                    self.show_group(cx, &group);
+                }
+            }
+        });
+    }
+}
+
+impl MacroListView<'_> {
+    /// The favorites' icons, each of which selects its macro.
+    fn show_favorites(&self, cx: &mut ShowCx<'_>, rows: &[MacroListRow]) {
+        for row in rows {
+            let MacroListRow::Macro {
+                id,
+                name,
+                stand_in,
+                favorite,
+                hotkey,
+                problem,
+                ..
+            } = row
+            else {
+                continue;
+            };
+            let icon = BarIcon {
+                saved: &[],
+                stand_in: stand_in.clone(),
+                label: name,
+                count: None,
+                selected: self.selected == Some(*id),
+                problem: problem.as_ref(),
+            };
+            let menu = GroupedMenu {
+                path: Path::macro_(*id),
+                favorite: *favorite,
+                hotkey: *hotkey,
+            };
+            if cx.bar_macro(&icon, &menu).clicked {
+                cx.intent(Intent::Select(menu.path));
+            }
+        }
+    }
+
+    /// The icon of `group` and, while it is open, the submenu of its macros.
+    fn show_group(&mut self, cx: &mut ShowCx<'_>, group: &MacroGroup<'_>) {
+        let MacroListRow::Group {
+            key,
+            label,
+            stand_in,
+            count,
+            icons,
+            ..
+        } = &group.rows[0]
+        else {
+            return;
+        };
+        let problem =
+            ProblemMark::merged(group.rows.iter().filter_map(MacroListRow::problem).cloned());
+        let icon = BarIcon {
+            saved: icons,
+            stand_in: stand_in.clone(),
+            label,
+            count: Some(*count),
+            selected: group.rows.iter().any(|row| self.is_selected(row)),
+            problem: problem.as_ref(),
+        };
+        cx.bar_submenu(&icon, Submenu::Group(key.clone()), |cx| {
+            let mut shown = self.grouped(group.rows);
+            shown[0].open = true;
+            self.show_rows(cx, shown, Some(key));
+        });
+    }
+
+    /// Whether `row` is the selected macro's. A favorite's own icon says so.
+    fn is_selected(&self, row: &MacroListRow) -> bool {
+        match row {
+            MacroListRow::Group { .. } => false,
+            MacroListRow::Macro { id, favorite, .. } => !favorite && self.selected == Some(*id),
+            MacroListRow::Broken { name, .. } => self.selected_broken == Some(name.as_str()),
+        }
+    }
+
+    /// The whole list under its search, or the templates in its place.
+    fn show_list(&mut self, cx: &mut ShowCx<'_>) {
+        if self.templates_open {
+            return cx.scroll_to_fit(|cx| show_templates(cx, self.templates));
+        }
         // The grouped list's expand/collapse-all toggle
         // (lists.md): shown only when a group row stands, labelled
         // by whether any group is closed in the rows as derived.
@@ -284,7 +422,6 @@ impl View for MacroListView<'_> {
             .macros
             .iter()
             .any(|row| matches!(row, MacroListRow::Group { .. }));
-        let (templates, templates_open) = (self.templates, &mut *self.templates_open);
         let names = RefOption::named(self.names);
         let outcome = cx.search_row_ending(
             ("macros", &names),
@@ -292,13 +429,11 @@ impl View for MacroListView<'_> {
             self.query,
             self.sort,
             has_groups.then_some(any_collapsed),
-            (1, |cx| show_templates(cx, templates, templates_open)),
+            (1, |cx| templates_button(cx, "Templates")),
         );
         if outcome.expand_clicked {
-            if any_collapsed {
-                self.collapsed.clear();
-            } else {
-                self.collapsed.clear();
+            self.collapsed.clear();
+            if !any_collapsed {
                 self.collapsed
                     .extend(self.macros.iter().filter_map(|row| match row {
                         MacroListRow::Group { key, .. } => Some(key.clone()),
@@ -308,40 +443,37 @@ impl View for MacroListView<'_> {
             let path = cx.child_path(Segment::Field("groups"));
             cx.intent(Intent::Edited(path));
         }
-        let macros = self.macros;
-        let selected = self.selected;
-        let selected_broken = self.selected_broken;
-        if macros.is_empty() {
+        if self.macros.is_empty() {
             cx.empty_list(self.query, "No macros yet");
-            if self.query.trim().is_empty() && self.may_change && !cx.narrow() {
+            if self.query.trim().is_empty() && self.may_change {
                 cx.horizontal(|cx| {
-                    let icon = ActionIconSpec::Glyph(glyph::BOOK_OPEN);
-                    let label = "Start from a template";
-                    if cx.icon_button_kind(icon, label, ButtonKind::Create, true, "") {
-                        cx.intent(Intent::Open(templates_path()));
-                    }
+                    templates_button(cx, "Start from a template");
                     cx.text("New here? Try a template");
                 });
             }
             return;
         }
-        // The grouped tree view (`lists.md`, the one tree view):
-        // tag groups are its dirs, macros its leaves, each leaf at
-        // its group's depth. An unrunnable macro carries the
-        // problem mark beside a macro with a problem (I17).
-        let grouped: Vec<GroupedListRow<MacroListNode>> = macros
-            .iter()
+        let shown = self.grouped(self.macros);
+        self.show_rows(cx, shown, None);
+    }
+
+    /// `rows` for the grouped tree view (`lists.md`, the one tree view): tag
+    /// groups are its dirs, macros its leaves, each leaf at its group's
+    /// depth. An unrunnable macro carries the problem mark beside a macro
+    /// with a problem (I17).
+    fn grouped(&self, rows: &[MacroListRow]) -> Vec<GroupedListRow<MacroListNode>> {
+        rows.iter()
             .map(|row| match row {
                 MacroListRow::Group {
                     key,
                     label,
-                    stand_in,
                     depth,
                     count,
                     collapsed,
                     icons,
                     hotkeys,
                     problem,
+                    ..
                 } => GroupedListRow {
                     switch: hotkeys.as_ref().map(|switch| switch.button(label)),
                     id: MacroListNode::Group(key.clone()),
@@ -353,17 +485,16 @@ impl View for MacroListView<'_> {
                     problem: problem.clone(),
                     menu: None,
                     icons: icons.clone(),
-                    stand_in: stand_in.clone(),
                     compact: self.compact_headers,
                 },
                 MacroListRow::Macro {
                     id,
                     name,
-                    stand_in,
                     favorite,
                     hotkey,
                     problem,
                     depth,
+                    ..
                 } => GroupedListRow {
                     id: MacroListNode::Macro(*id),
                     depth: *depth,
@@ -378,15 +509,14 @@ impl View for MacroListView<'_> {
                         hotkey: *hotkey,
                     }),
                     icons: Vec::new(),
-                    stand_in: stand_in.clone(),
                     switch: None,
                     compact: false,
                 },
                 MacroListRow::Broken {
                     name,
-                    stand_in,
                     problem,
                     depth,
+                    ..
                 } => GroupedListRow {
                     id: MacroListNode::Broken(name.clone()),
                     depth: *depth,
@@ -397,13 +527,32 @@ impl View for MacroListView<'_> {
                     problem: Some(problem.clone()),
                     menu: None,
                     icons: Vec::new(),
-                    stand_in: stand_in.clone(),
                     switch: None,
                     compact: false,
                 },
             })
-            .collect();
-        let selected_node = match (selected, selected_broken) {
+            .collect()
+    }
+
+    /// The rows `shown` in a submenu. Closing the group it `heads`, if it is
+    /// one's, closes the submenu.
+    fn show_rows(
+        &mut self,
+        cx: &mut ShowCx<'_>,
+        shown: Vec<GroupedListRow<MacroListNode>>,
+        heads: Option<&str>,
+    ) {
+        let lines = cx.grouped_lines(&shown);
+        cx.list_room(lines, |cx| self.show_tree(cx, &shown, heads));
+    }
+
+    fn show_tree(
+        &mut self,
+        cx: &mut ShowCx<'_>,
+        shown: &[GroupedListRow<MacroListNode>],
+        heads: Option<&str>,
+    ) {
+        let selected_node = match (self.selected, self.selected_broken) {
             (Some(id), _) => Some(MacroListNode::Macro(id)),
             (None, Some(name)) => Some(MacroListNode::Broken(name.to_string())),
             (None, None) => None,
@@ -416,10 +565,7 @@ impl View for MacroListView<'_> {
             value: &mut self.renaming.text,
             asked_for: &mut self.renaming.asked_for,
         });
-        let outcome = cx.grouped_rows(&grouped, selected_node, rename);
-        if outcome.away {
-            cx.intent(SidePanel::Left.toggle());
-        }
+        let outcome = cx.grouped_rows(shown, selected_node, rename);
         if let Some((id, did)) = renamed.zip(outcome.renamed) {
             let path = Path::macro_(id);
             if did == RowRenameEvent::Changed {
@@ -435,6 +581,10 @@ impl View for MacroListView<'_> {
         let mut toggled_any = false;
         for node in &outcome.toggled {
             if let MacroListNode::Group(key) = node {
+                if heads == Some(key.as_str()) {
+                    cx.intent(Intent::Submenu(None));
+                    continue;
+                }
                 if !self.collapsed.remove(key) {
                     self.collapsed.insert(key.clone());
                 }
@@ -446,7 +596,7 @@ impl View for MacroListView<'_> {
             cx.intent(Intent::Edited(path));
         }
         if let Some(MacroListNode::Group(key)) = &outcome.switched {
-            let switch = macros.iter().find_map(|row| match row {
+            let switch = self.macros.iter().find_map(|row| match row {
                 MacroListRow::Group {
                     key: k, hotkeys, ..
                 } if k == key => hotkeys.as_ref(),
@@ -464,7 +614,7 @@ impl View for MacroListView<'_> {
                     cx.intent(Intent::Select(Path::macro_(id)));
                 }
                 MacroListNode::Broken(name) => {
-                    let index = macros.iter().position(
+                    let index = self.macros.iter().position(
                         |row| matches!(row, MacroListRow::Broken { name: n, .. } if *n == name),
                     );
                     if let Some(index) = index {
@@ -475,11 +625,12 @@ impl View for MacroListView<'_> {
                 MacroListNode::Group(_) => {}
             }
         }
+        if outcome.picked {
+            cx.intent(Intent::Submenu(None));
+        }
     }
-}
 
-impl MacroListView<'_> {
-    /// The centre-view tabs at the left panel's pinned foot
+    /// The centre-view tabs at the left bar's pinned foot
     /// (`shell.md`): icon buttons in landed order, the showing
     /// one selected, always visible (`layout.md`).
     fn show_view_tabs(&mut self, cx: &mut ShowCx<'_>) {
@@ -714,20 +865,20 @@ pub fn templates_path() -> Path {
     Path::named("templates")
 }
 
-/// The button of the templates and, while it is `open`, their popup.
-fn show_templates(cx: &mut ShowCx<'_>, templates: &[DescribedOption], open: &mut bool) {
-    let mut picked = false;
-    let path = cx.child_path(Segment::Field("templates"));
+/// A button named `label` that opens the templates.
+fn templates_button(cx: &mut ShowCx<'_>, label: &str) {
     let icon = ActionIconSpec::Glyph(glyph::BOOK_OPEN);
-    let button = (icon, "Templates", ButtonKind::Create);
-    let stays = popup_button(cx, &path, &templates_path(), button, *open, |cx| {
-        if let Some(index) = cx.described_picker("templates", templates) {
-            let pick = templates_path().child(Segment::Index(index));
-            cx.intent(Intent::Run(pick, Command::New));
-            picked = true;
-        }
-    });
-    *open = *open && stays && !picked;
+    if cx.icon_button_kind(icon, label, ButtonKind::Create, true, "") {
+        cx.intent(Intent::Open(templates_path()));
+    }
+}
+
+/// The templates to pick one from.
+fn show_templates(cx: &mut ShowCx<'_>, templates: &[DescribedOption]) {
+    if let Some(index) = cx.described_picker("templates", templates) {
+        let pick = templates_path().child(Segment::Index(index));
+        cx.intent(Intent::Run(pick, Command::New));
+    }
 }
 
 /// The button at `path` and, while it is `open`, its popup. A press on a
