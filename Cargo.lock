@@ -5078,6 +5078,7 @@ dependencies = [
  "egui-phosphor",
  "egui_kittest",
  "egui_ltreeview",
+ "epaint",
  "image",
  "parking_lot 0.13.0",
  "sqyre-domain",
@@ -5086,6 +5087,7 @@ dependencies = [
  "sqyre-theme",
  "thiserror 2.0.24",
  "trybuild",
+ "unicode-segmentation",
  "winit",
 ]
 

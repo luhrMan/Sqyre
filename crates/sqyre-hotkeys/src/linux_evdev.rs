@@ -246,6 +246,8 @@ fn mouse_button(key: &evdev_rs::enums::EV_KEY) -> Option<MouseButton> {
         EV_KEY::BTN_LEFT => Some(MouseButton::Left),
         EV_KEY::BTN_RIGHT => Some(MouseButton::Right),
         EV_KEY::BTN_MIDDLE => Some(MouseButton::Middle),
+        EV_KEY::BTN_SIDE | EV_KEY::BTN_BACK => Some(MouseButton::Mouse4),
+        EV_KEY::BTN_EXTRA | EV_KEY::BTN_FORWARD => Some(MouseButton::Mouse5),
         _ => None,
     }
 }
@@ -277,6 +279,22 @@ mod tests {
             Some(HookEvent::Button {
                 button: MouseButton::Left,
                 pressed: false,
+                at: None
+            })
+        );
+        assert_eq!(
+            convert(EV_KEY::BTN_SIDE, 1),
+            Some(HookEvent::Button {
+                button: MouseButton::Mouse4,
+                pressed: true,
+                at: None
+            })
+        );
+        assert_eq!(
+            convert(EV_KEY::BTN_EXTRA, 1),
+            Some(HookEvent::Button {
+                button: MouseButton::Mouse5,
+                pressed: true,
                 at: None
             })
         );

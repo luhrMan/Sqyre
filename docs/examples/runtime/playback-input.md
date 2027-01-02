@@ -9,9 +9,10 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - Keys go out by native code: evdev codes through XTest on X11 and through the portal's EIS session on Wayland, the VK table through Windows' synthetic input (SendInput) on Windows.
 - On X11 every input (keys, buttons, the wheel, the pointer and text) goes through capture's one registered XTest connection; nothing else opens an X connection for input.
 - On Windows every input is one synthetic input event: keys by the VK table, buttons and the wheel as mouse events, text as Unicode units, so any character types on any layout.
-- As a run starts it lets go of the pointer and of any mouse button Windows still reads as down, so the click or chord that started the run is not part of it. A button that is not down is sent nothing. The app window keeps drawing meanwhile: only the run waits, half a second at most, for the buttons to read as up. X11, Wayland and Android have nothing to let go of.
+- As a run starts it lets go of the pointer and of any mouse button Windows still reads as down, `mouse4` and `mouse5` included, so the click or chord that started the run is not part of it. A button that is not down is sent nothing. The app window keeps drawing meanwhile: only the run waits, half a second at most, for the buttons to read as up. X11, Wayland and Android have nothing to let go of.
 - On Windows, input and captures use physical pixels on every monitor, whatever its scale.
 - A press sends its key's or mouse button's down (Down), up (Up), or down then up (Tap). A stop between a tap's down and its up still sends the up, whatever the setting for held inputs says.
+- A Press of `mouse4` or `mouse5` clicks that side button, whether it was saved as that button or as that key. Android has no such click: it is `Unsupported`.
 - A key or button the system would not let go of stays noted as held and is tried again at the next release; the failure is logged.
 - Quitting stops a run that is going on and waits up to a second for it to end, so it lets go of what it holds. For one that does not end in time Sqyre lets go itself, when the setting to release held inputs is on.
 - One Scroll action turns the wheel three notches, up or down.
@@ -40,6 +41,8 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
   `Test: crates/sqyre-executor/src/input/tests.rs::a_stop_ends_a_path_between_two_steps`
 - the one where a macro presses A, then runs Sub, whose loop follows a path with no file → nothing is pressed and the error is at the Follow Path in Sub; with the Follow Path disabled it runs
   `Test: crates/sqyre-executor/src/input/tests.rs::a_run_does_not_begin_when_a_path_it_may_follow_has_no_steps`
+- the one where a Press of mouse4 is saved as that button, then as that key → each tap sends mouse4 down and up  
+  `Test: crates/sqyre-executor/src/input/tests.rs::a_press_of_mouse4_clicks_the_side_button`
 - the one where the cursor is at 7, 9 when a run starts and the setting is on, then off → it goes back there after held inputs are let go; it is left alone  
   `Test: crates/sqyre-executor/src/run/tests.rs::the_cursor_goes_back_after_a_run_when_asked_to`
 - the one where the desktop refuses all input as a run ends → the run still ends well, and its log says that held inputs were not let go and the cursor was not put back  

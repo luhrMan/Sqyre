@@ -412,6 +412,22 @@ impl MacroPage {
         }
     }
 
+    /// Save what `switch` changes of the settings of the macro at `path`.
+    /// Their unsaved edits stay, with the same change made to them.
+    pub(crate) fn switch_meta(
+        &mut self,
+        core: &mut Core,
+        path: &Path,
+        switch: impl Fn(&mut MacroMeta),
+    ) {
+        let Some(id) = self.macro_at(path) else {
+            return;
+        };
+        if core.update::<MacroMeta>(id, &Path::macro_(id), &switch) {
+            self.meta.switched(id, switch);
+        }
+    }
+
     /// Renaming macro `id` to what was typed, when that is another name.
     pub(crate) fn renaming(&self, library: &Library, id: MacroId) -> Option<PendingRename> {
         self.list.renaming(library, id)
@@ -858,7 +874,10 @@ impl MacroPage {
                 let macro_ = self.selection.loaded;
                 self.variables.may(path, command, library, macro_, gate)
             }
-            Command::Duplicate | Command::Rename => loads && gate.may_change(),
+            Command::Duplicate
+            | Command::Rename
+            | Command::ToggleFavorite
+            | Command::ToggleHotkey => loads && gate.may_change(),
             Command::Delete => {
                 // Deleting is all a macro that does not load offers.
                 let broken = path.has_field("broken") && self.selection.broken.is_some();

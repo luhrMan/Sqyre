@@ -534,7 +534,7 @@ fn a_double_click_renames_an_item_in_its_form() {
     ]);
     let mut harness = open_data_editor(app);
     harness.run_steps(4);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     let cell = harness.label_rect("Bag").expect("Bag's cell");
     let middle = [(cell[0] + cell[2]) / 2.0, (cell[1] + cell[3]) / 2.0];
     harness.double_click_at(middle);
@@ -616,8 +616,8 @@ fn rename_does_nothing_where_a_name_is_kept() {
     assert!(!*data_view(&mut app).form.name.asked_for);
 }
 
-/// On a phone held upright Rename leads to the panel with the name: the
-/// middle for a program in the list, the right one for an entry in the
+/// On a phone held upright Rename leads to what has the name: the middle,
+/// beside the list, for a program, the right panel for an entry in the
 /// middle. A question it asks stays up (`layout.md`).
 #[test]
 fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
@@ -637,7 +637,7 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     harness.run_steps(4);
     assert_eq!(open(&harness), (true, false), "the list, to begin with");
     rename_in_menu(&mut harness, "Game");
-    assert_eq!(open(&harness), (false, false), "the program's form");
+    assert_eq!(open(&harness), (true, false), "the program's form");
     harness.type_text("Half");
     harness.run_steps(2);
     assert_eq!(typed_for(harness.state_mut(), game), "Half");
@@ -651,7 +651,7 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     );
     answer(harness.state_mut(), Answer::Discard);
     harness.run_steps(6);
-    assert_eq!(open(&harness), (false, false));
+    assert_eq!(open(&harness), (true, false));
     harness.type_text("Fresh");
     harness.run_steps(2);
     let other = DataTarget::Program(other);
@@ -665,7 +665,7 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
         Intent::Select(DataTab::Items.path()),
     ]);
     harness.run_steps(6);
-    assert_eq!(open(&harness), (false, false), "the items");
+    assert_eq!(open(&harness), (true, false), "the items");
     rename_in_menu(&mut harness, "Bag");
     assert_eq!(open(&harness), (false, true), "the item's form");
     harness.type_text("Sack");

@@ -962,31 +962,33 @@ impl<A: App> Harness<A> {
         self.inner.ctx.viewport_rect()
     }
 
-    /// Whether a side panel's clip stands on a window edge, below the
-    /// toolbar (`layout.md`).
-    fn a_side_panel_clips(&self) -> bool {
+    /// Whether the open right panel's clip stands on the window's edge,
+    /// below the toolbar (`layout.md`).
+    fn the_right_panel_clips(&self) -> bool {
         let window = self.window();
         self.inner.output().shapes.iter().any(|clipped| {
             let clip = clipped.clip_rect;
             clip.top() > 1.0
                 && clip.width() < window.width() - 2.0
                 && clip.height() > window.height() / 4.0
-                && (clip.left() <= window.left() + 2.0 || clip.right() >= window.right() - 2.0)
+                && clip.left() > window.left() + 2.0
+                && clip.right() >= window.right() - 2.0
         })
     }
 
-    /// Whether `clip` is the middle's, under an open side panel
+    /// Whether `clip` is the middle's, under the open right panel
     /// (`layout.md`). The toolbar stays in view.
     fn under_an_open_panel(&self, clip: egui::Rect, rect: egui::Rect) -> bool {
-        if !self.a_side_panel_clips() {
+        if !self.the_right_panel_clips() {
             return false;
         }
-        // The middle stands between the side panels' strips, and a row
-        // that scrolls in its foot stops at its padding.
+        // The middle stops at the right panel's strip, and a row that
+        // scrolls in its foot at its padding.
         let padding = self.inner.ctx.global_style().spacing.window_margin.sum().x;
-        let window = self.window().width();
-        let middle = window - 2.0 * crate::layout::strip_width(window) - padding - 2.0;
-        clip.top() > 1.0 && clip.width() >= middle && rect.intersects(clip)
+        let window = self.window();
+        let edge = window.right() - crate::layout::strip_width(window.width()) + 1.0;
+        let middle = (edge - padding - 2.0)..=edge;
+        clip.top() > 1.0 && middle.contains(&clip.right()) && rect.intersects(clip)
     }
 
     /// What the last frame's layout got wrong (`layout.md`): text or a
@@ -1015,6 +1017,13 @@ impl<A: App> Harness<A> {
             })
             .collect();
         let mut texts: Vec<(egui::Rect, String)> = Vec::new();
+        // The opaque badges, such as a count or a small problem mark, that
+        // stand over the corner of an icon, each with how many of `texts`
+        // were there before it. No control is this low.
+        let mut badges: Vec<(egui::Rect, usize)> = Vec::new();
+        let badge = |shape: &egui::epaint::RectShape| {
+            shape.fill.is_opaque() && shape.rect.height() <= sqyre_theme::Size::IconMark.points()
+        };
         for clipped in &self.inner.output().shapes {
             let clip = clipped.clip_rect;
             // A strip one row tall that scrolls sideways shows the rest
@@ -1032,6 +1041,9 @@ impl<A: App> Harness<A> {
                     if shape.rect.intersects(clip) && leaves(shape.rect) {
                         faults.push(format!("a pair at {:?} is cut off", shape.rect));
                     }
+                }
+                egui::Shape::Rect(shape) if badge(shape) => {
+                    badges.push((shape.rect, texts.len()));
                 }
                 egui::Shape::Text(text) => {
                     let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
@@ -1064,14 +1076,16 @@ impl<A: App> Harness<A> {
                         let one = |other: &egui::Rect, text: &str| {
                             text == what && (line.center() - other.center()).abs().max_elem() < edge
                         };
-                        let under = texts
-                            .iter()
-                            .filter(|(other, text)| line.intersects(*other) && !one(other, text));
-                        faults.extend(
-                            under.map(|(_, under)| {
-                                format!("{what:?} at {line:?} is over {under:?}")
-                            }),
-                        );
+                        let on_badge = |at: usize| {
+                            let mut over = badges.iter().filter(|(_, before)| at < *before);
+                            over.any(|(badge, _)| badge.contains_rect(line))
+                        };
+                        let under = texts.iter().enumerate().filter(|(at, (other, text))| {
+                            line.intersects(*other) && !one(other, text) && !on_badge(*at)
+                        });
+                        faults.extend(under.map(|(_, (_, under))| {
+                            format!("{what:?} at {line:?} is over {under:?}")
+                        }));
                         texts.push((line, what.to_owned()));
                     }
                 }
@@ -1127,13 +1141,8 @@ pub(crate) mod tests {
     use sqyre_theme::Theme;
 
     /// What a test view's strip shows: that it is a panel.
-    pub(crate) fn test_strip() -> crate::view::Strip {
-        crate::view::Strip {
-            picture: crate::view::StripPicture::Icon(
-                crate::widgets::icon::ActionIconSpec::PanelLeft,
-            ),
-            mark: None,
-        }
+    pub(crate) fn test_strip() -> crate::view::StripPicture {
+        crate::view::StripPicture::Icon(crate::widgets::icon::ActionIconSpec::PanelRight)
     }
 
     /// Show `view` at `place`, through the side panels' own call there.
@@ -1144,12 +1153,11 @@ pub(crate) mod tests {
         view: &mut V,
     ) {
         use crate::intent::{Place, Room};
-        use crate::view::SidePanel;
         match place {
             Place::Toolbar => cx.place(Room::Toolbar, segment, view),
-            Place::Left => cx.side(SidePanel::Left, segment, view),
+            Place::Left => cx.dock(segment, view),
             Place::Center => cx.place(Room::Center, segment, view),
-            Place::Right => cx.side(SidePanel::Right, segment, view),
+            Place::Right => cx.side(segment, view),
             Place::Window => cx.place(Room::Window, segment, view),
         }
     }
@@ -1457,42 +1465,6 @@ pub(crate) mod tests {
             harness.draws_text(crate::glyph::APP_WINDOW),
             "the Programs glyph stands for it"
         );
-    }
-
-    /// A list of one tag group, whose program's icon is not an image.
-    struct DamagedGroup;
-
-    impl crate::view::SideView for DamagedGroup {
-        fn strip(&self) -> crate::view::Strip {
-            test_strip()
-        }
-
-        fn strip_rows(&self) -> impl Iterator<Item = crate::view::StripPicture> {
-            let damaged = std::sync::Arc::from(&b"damaged"[..]);
-            std::iter::once(crate::view::StripPicture::Group(vec![damaged]))
-        }
-    }
-
-    impl View for DamagedGroup {
-        fn show(&mut self, _cx: &mut ShowCx<'_>) {}
-    }
-
-    struct DamagedGroupRoot;
-
-    impl View for DamagedGroupRoot {
-        fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let segment = crate::path::Segment::Named("list");
-            cx.side(crate::view::SidePanel::Left, segment, &mut DamagedGroup);
-        }
-    }
-
-    /// A tag group whose program's icon is damaged shows a tag on the
-    /// closed list's strip (`layout.md`).
-    #[test]
-    fn a_group_with_a_damaged_icon_is_a_tag_on_the_strip() {
-        let mut harness = Harness::new(TestApp::new(DamagedGroupRoot));
-        harness.run();
-        assert!(harness.draws_text(crate::glyph::TAG));
     }
 
     struct WindowRoot;
@@ -1810,7 +1782,7 @@ pub(crate) mod tests {
 
     impl View for PromptRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Message", "", &mut self.behind, false);
+            cx.name_edit("Message", "", &mut self.behind, false);
             if self.open {
                 let id = cx.ui().make_persistent_id("recorder-prompt");
                 crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
@@ -2009,7 +1981,7 @@ pub(crate) mod tests {
     }
 
     impl crate::view::SideView for LongText {
-        fn strip(&self) -> crate::view::Strip {
+        fn strip(&self) -> crate::view::StripPicture {
             test_strip()
         }
     }
@@ -6242,16 +6214,8 @@ pub(crate) mod tests {
 
     impl View for RightPanelRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.side(
-                crate::view::SidePanel::Left,
-                crate::path::Segment::Named("list"),
-                &mut self.list,
-            );
-            cx.side(
-                crate::view::SidePanel::Right,
-                crate::path::Segment::Named("form"),
-                &mut self.form,
-            );
+            cx.dock(crate::path::Segment::Named("list"), &mut self.list);
+            cx.side(crate::path::Segment::Named("form"), &mut self.form);
             cx.place(
                 crate::intent::Room::Center,
                 crate::path::Segment::Named("center"),
@@ -6263,7 +6227,7 @@ pub(crate) mod tests {
     struct LeafList(&'static str);
 
     impl crate::view::SideView for LeafList {
-        fn strip(&self) -> crate::view::Strip {
+        fn strip(&self) -> crate::view::StripPicture {
             test_strip()
         }
     }
@@ -6271,7 +6235,7 @@ pub(crate) mod tests {
     impl View for LeafList {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut text = String::from("value");
-            cx.text_edit(self.0, "", &mut text, false);
+            cx.name_edit(self.0, "", &mut text, false);
         }
     }
 
@@ -6322,11 +6286,13 @@ pub(crate) mod tests {
             .first()
             .copied()
             .expect("right panel label");
-        // Left panel hugs the left edge, the centre has the whole
-        // width under them, the right panel sits at the right edge
-        // of the 960 harness.
+        // Left panel hugs the left edge, the centre stands beside it,
+        // the right panel sits at the right edge of the 960 harness.
         assert!(list[0] < 100.0, "left label at {list:?}");
-        assert!(centre[0] < 100.0, "centre label at {centre:?}");
+        assert!(
+            (200.0..300.0).contains(&centre[0]),
+            "centre label at {centre:?}"
+        );
         assert!(form[0] > 600.0, "right label at {form:?}");
     }
 
@@ -6363,10 +6329,28 @@ pub(crate) mod tests {
 
     impl View for SlashRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Name", "", &mut self.name, false);
+            cx.name_edit("Name", "", &mut self.name, false);
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
             cx.search_row("things", &[], None, &mut self.query, &mut self.sort, None);
         }
+    }
+
+    /// A name's field that was never typed in takes an emoji at its end, also
+    /// one of several characters, found by words of its name (`fields.md`).
+    #[test]
+    fn a_name_field_takes_an_emoji_picked_by_name() {
+        let mut harness = Harness::new(TestApp::new(SlashRoot::default()));
+        harness.state_mut().view.name = "Fika ".to_string();
+        harness.run_steps(2);
+        harness.click_label("Add an emoji");
+        harness.run_steps(4);
+        harness.type_text("SWED flag");
+        harness.run_steps(2);
+        harness.click_label("flag: Sweden");
+        harness.run_steps(3);
+        assert_eq!(harness.state().view.name, "Fika 🇸🇪");
+        assert!(harness.label_is_focused("Name"));
+        assert!(!harness.has_label("flag: Sweden"), "it closed");
     }
 
     /// `/` focuses the search, unless another field holds focus

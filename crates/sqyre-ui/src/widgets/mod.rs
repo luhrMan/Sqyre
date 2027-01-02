@@ -15,6 +15,7 @@ pub(crate) mod count;
 pub mod described;
 pub mod drawn;
 pub mod elide;
+pub(crate) mod emoji_picker;
 pub mod field_glyph;
 pub mod heading;
 pub mod icon;
@@ -52,10 +53,11 @@ pub(crate) use combo::{
     picker_frameless, picker_slot, searched_rows, variable_options, AddBy, AddOption, Asked,
     Offered, Searched, Several, Value,
 };
+pub(crate) use emoji_picker::emoji_button;
 pub(crate) use multiline::{multiline, multiline_view, multiline_with_at_completion};
 pub(crate) use num_entry::{number, number_reserving, number_width, optional};
 pub(crate) use text_edit::{
-    list_entry, singleline_bounded_frameless_entry, singleline_bounded_frameless_response,
+    list_entry, name_entry, singleline_bounded_frameless_response,
     singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
     singleline_response, Offers, Variables,
 };
@@ -275,17 +277,27 @@ fn pair_frame_inner<R>(
 /// The line between two parts of a row (`layout.md`): a pair's
 /// leading icon and its editor, or two groups of buttons. Drawn like
 /// a pair's own frame at the control height, with the row's gap on
-/// each side.
+/// each side. Buttons stacked in a column have it across the column.
 pub(crate) fn row_separator(ui: &mut egui::Ui, theme: &sqyre_theme::Theme) {
     let width = sqyre_theme::Line::Hairline.width();
-    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    let stacked = ui.layout().main_dir().is_vertical();
+    let size = if stacked {
+        egui::vec2(button::icon_button_size(ui).x, width)
+    } else {
+        egui::vec2(width, ui.spacing().interact_size.y)
+    };
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let pen = drawn::Pen::new(ui.painter());
     let stroke = pen.stroke(
         sqyre_theme::Line::Hairline.into(),
         crate::shell::to_egui_color(theme.palette().accent_line),
     );
-    pen.segment([rect.center_top(), rect.center_bottom()], stroke);
+    let line = if stacked {
+        [rect.left_center(), rect.right_center()]
+    } else {
+        [rect.center_top(), rect.center_bottom()]
+    };
+    pen.segment(line, stroke);
 }
 
 /// Name a widget for assistive tech (its AccessKit label).

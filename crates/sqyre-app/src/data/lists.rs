@@ -57,8 +57,6 @@ struct Open {
     /// The generation of the problems the rows are marked with, once they
     /// are.
     marked: Option<u64>,
-    /// The worst of the programs' marks, for the closed panel's strip.
-    mark: Option<ProblemMark>,
 }
 
 /// The lists as the page shows them.
@@ -367,11 +365,6 @@ impl Lists {
                 *problem = within(&program_path(*id));
             }
         }
-        let marks = self.open.programs.iter().filter_map(|row| match row {
-            ProgramListRow::Loaded { problem, .. } => problem.clone(),
-            ProgramListRow::Broken { problem, .. } => Some(problem.clone()),
-        });
-        self.open.mark = ProblemMark::merged(marks);
     }
 
     pub(super) fn view<'a>(&'a mut self, tab: DataTab, selection: &'a Selection) -> Shown<'a> {
@@ -391,7 +384,6 @@ impl Lists {
         Shown {
             programs: ProgramListView {
                 programs: &self.open.programs,
-                mark: self.open.mark.as_ref(),
                 selected: selection.program,
                 selected_broken: selection.broken.as_ref().map(EntityName::as_str),
                 suggestions: &self.open.program_suggestions,

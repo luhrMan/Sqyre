@@ -255,7 +255,7 @@ fn an_overlay_button_is_outlined_when_pointed_at() {
     assert_eq!(harness.state().previewed_places(), [], "it is drawn itself");
 }
 
-/// A list row beside the open form is outlined; one under the left panel is not.
+/// A list row beside the open form is outlined, and beside the left panel too.
 #[test]
 fn a_list_row_beside_the_open_form_is_outlined() {
     let (app, _dir, _, _) = app_with_macro();
@@ -267,7 +267,8 @@ fn a_list_row_beside_the_open_form_is_outlined() {
     let edited = only(harness.state());
     harness.hover_label("Monitor 1");
     harness.run_steps(2);
-    assert_ne!(only(harness.state()), edited, "the row beside the form");
+    let pointed = only(harness.state());
+    assert_ne!(pointed, edited, "the row beside the form");
 
     crate::test_support::show_left(&mut harness);
     harness.run_steps(2);
@@ -275,7 +276,7 @@ fn a_list_row_beside_the_open_form_is_outlined() {
     harness.run_steps(2);
     assert_eq!(
         harness.state().previewed_places(),
-        [edited],
-        "under the left panel the edited place stays"
+        [pointed],
+        "the left panel moves the row, and covers none of it"
     );
 }

@@ -17,6 +17,8 @@ fn old_button(button: MouseButton) -> sqyre_domain::MouseButton {
         MouseButton::Left => sqyre_domain::MouseButton::Left,
         MouseButton::Right => sqyre_domain::MouseButton::Right,
         MouseButton::Middle => sqyre_domain::MouseButton::Middle,
+        MouseButton::Mouse4 => sqyre_domain::MouseButton::Mouse4,
+        MouseButton::Mouse5 => sqyre_domain::MouseButton::Mouse5,
     }
 }
 

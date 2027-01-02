@@ -4,7 +4,7 @@
 use sqyre_domain::OwnSort;
 use sqyre_theme::Theme;
 
-use super::combo::{keep_width, searched_sections, Searched, NO_OPTIONS};
+use super::combo::{keep_width, searched_sections, sort_sections, Searched, NO_OPTIONS};
 use super::drawn::Pen;
 use super::list::text_matches;
 
@@ -40,9 +40,8 @@ pub(crate) fn described_picker(
         };
         let options = options.iter().enumerate();
         let mut found: Vec<_> = options.filter(|(_, option)| matches(option)).collect();
-        for section in found.chunk_by_mut(|(_, a), (_, b)| a.section == b.section) {
-            sort.sort(section, |(_, option)| option.label);
-        }
+        let section = |(_, option): &(usize, &DescribedOption)| option.section;
+        sort_sections(&mut found, sort, section, |(_, option)| option.label);
         found
     };
     let title = |(_, option): &(usize, &DescribedOption)| option.section;

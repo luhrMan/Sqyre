@@ -12,7 +12,7 @@ use sqyre_bridges::Bridges;
 use sqyre_domain::{kind, EntityId, NameKey, Resolution, TagName};
 use sqyre_persist::settings::bounds::SOUND_VOLUME;
 use sqyre_persist::{
-    DataDir, Library, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer,
+    DataDir, Entity, Library, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer,
 };
 use sqyre_ports::Cue;
 use sqyre_ui::{FrameCx, Jobs, LibraryCx, Path, Problem, Problems};
@@ -111,6 +111,23 @@ impl Core {
             self.play(cue);
         }
         landed
+    }
+
+    /// Commit `change` to the own fields of entity `id`, which `scope`
+    /// names. Whether it landed.
+    pub(crate) fn update<E: Entity>(
+        &mut self,
+        id: EntityId<E::Kind>,
+        scope: &Path,
+        change: impl FnOnce(&mut E),
+    ) -> bool {
+        let library = self.library.handle.library();
+        let target = library.target::<E::Kind>(id);
+        let Some(mut draft) = target.and_then(|target| library.draft::<E>(target)) else {
+            return false;
+        };
+        change(&mut draft.value);
+        self.commit(vec![Op::update(draft)], scope)
     }
 
     /// Commit `op`, which makes something, and find what it made: the one

@@ -138,6 +138,19 @@ pub(crate) fn win_button_flags(button: MouseButton, down: bool) -> u32 {
         (MouseButton::Right, false) => 0x0010,
         (MouseButton::Middle, true) => 0x0020,
         (MouseButton::Middle, false) => 0x0040,
+        (MouseButton::Mouse4 | MouseButton::Mouse5, true) => 0x0080,
+        (MouseButton::Mouse4 | MouseButton::Mouse5, false) => 0x0100,
+    }
+}
+
+/// `SendInput` mouse data for `button`: XBUTTON1 / XBUTTON2 for the side
+/// buttons, 0 for the others.
+#[cfg(any(test, target_os = "windows"))]
+pub(crate) fn win_button_data(button: MouseButton) -> i32 {
+    match button {
+        MouseButton::Left | MouseButton::Right | MouseButton::Middle => 0,
+        MouseButton::Mouse4 => 1,
+        MouseButton::Mouse5 => 2,
     }
 }
 
@@ -267,6 +280,11 @@ mod tests {
     fn windows_mouse_and_text_events() {
         assert_eq!(win_button_flags(MouseButton::Right, true), 0x0008);
         assert_eq!(win_button_flags(MouseButton::Middle, false), 0x0040);
+        assert_eq!(win_button_flags(MouseButton::Mouse4, true), 0x0080);
+        assert_eq!(win_button_flags(MouseButton::Mouse5, false), 0x0100);
+        assert_eq!(win_button_data(MouseButton::Mouse4), 1);
+        assert_eq!(win_button_data(MouseButton::Mouse5), 2);
+        assert_eq!(win_button_data(MouseButton::Left), 0);
         assert_eq!((win_wheel_data(true), win_wheel_data(false)), (360, -360));
         assert_eq!(win_unicode_events('é'), [(0xe9, false), (0xe9, true)]);
         assert_eq!(

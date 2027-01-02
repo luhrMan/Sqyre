@@ -160,5 +160,10 @@ fn press_icons_follow_input_and_state() {
         PressState::Down,
     )));
     assert_eq!(icon_for(&press), ActionIconSpec::Mouse(MouseButton::Right));
+    let side = Action::new(ActionKind::Press(sqyre_domain::Press::new(
+        PressInput::Key(sqyre_domain::Key::Mouse4),
+        PressState::Tap,
+    )));
+    assert_eq!(icon_for(&side), ActionIconSpec::Mouse(MouseButton::Mouse4));
     let _ = ImageSearch::default();
 }

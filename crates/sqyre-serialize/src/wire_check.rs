@@ -392,7 +392,7 @@ mod tests {
             (
                 "type: press\n      button: thumb",
                 "/root/subactions/0/button",
-                "expected one of: left, right, middle",
+                "expected one of: left, right, middle, mouse4, mouse5",
             ),
             (
                 "type: navigateselect\n      select: {key: [a]}",

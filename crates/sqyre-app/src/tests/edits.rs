@@ -167,6 +167,12 @@ fn commit(app: &mut SqyreApp, op: Op) {
 /// with one of each kind of entity.
 fn stocked_app() -> (SqyreApp, Ids, tempfile::TempDir) {
     let (mut app, dir, farm, find) = app_with_macro();
+    crate::test_support::open_form(&mut app);
+    // A backup holds them as they are.
+    let settings = &app.core.settings.value;
+    settings
+        .save(&app.core.library.data_dir)
+        .expect("settings save");
     tagged_macro(&mut app, "Mine", &["Dig"]);
     let library = app.core.library.handle.library();
     let hotkeys = [farm, macro_named(&app, "Mine")].map(|id| {

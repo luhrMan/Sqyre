@@ -66,6 +66,8 @@ fn button_number(button: MouseButton) -> u32 {
         MouseButton::Left => 1,
         MouseButton::Middle => 2,
         MouseButton::Right => 3,
+        MouseButton::Mouse4 => 8,
+        MouseButton::Mouse5 => 9,
     }
 }
 

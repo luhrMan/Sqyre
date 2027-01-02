@@ -191,6 +191,7 @@ fn screen_pick_point_writes_a_temporary_point() {
 /// open.
 fn cells_pick(cells: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
     let (mut app, dir, _macro_id, _action_id) = app_with_macro();
+    crate::test_support::open_form(&mut app);
     commit_grid(&mut app);
     edit_action(&mut app, |action| {
         action.kind = ActionKind::ForEachCell(ForEachCell {
@@ -277,6 +278,8 @@ fn a_cells_pick_outlines_the_block_and_fills_the_picked() {
 #[test]
 fn a_failed_color_sample_is_reported_on_its_form() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+    crate::test_support::open_form(&mut app);
+    app.sync_forms();
     let find = sqyre_domain::FindPixel::default();
     let before = find.target_color.clone();
     edit_action(&mut app, |action| {

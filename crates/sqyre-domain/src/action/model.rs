@@ -195,6 +195,18 @@ crate::string_enum! {
         Left = "left" => "Left",
         Right = "right" => "Right",
         Middle = "middle" => "Middle",
+        Mouse4 = "mouse4" => "Mouse 4",
+        Mouse5 = "mouse5" => "Mouse 5",
+    }
+}
+
+impl MouseButton {
+    /// The key this side button is, when it is one.
+    pub fn as_key(self) -> Option<crate::Key> {
+        crate::Key::ALL
+            .iter()
+            .copied()
+            .find(|&key| key.mouse_button() == Some(self))
     }
 }
 

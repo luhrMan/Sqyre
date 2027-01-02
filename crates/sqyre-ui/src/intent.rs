@@ -45,15 +45,6 @@ impl From<Room> for Place {
     }
 }
 
-impl From<crate::view::SidePanel> for Place {
-    fn from(side: crate::view::SidePanel) -> Self {
-        match side {
-            crate::view::SidePanel::Left => Self::Left,
-            crate::view::SidePanel::Right => Self::Right,
-        }
-    }
-}
-
 /// One user command, dispatched from `Intent::Run` however it was
 /// offered (button, menu, shortcut, palette).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +52,10 @@ pub enum Command {
     New,
     Duplicate,
     Rename,
+    /// Make a macro a favorite, or no longer one.
+    ToggleFavorite,
+    /// Turn a macro's hotkey off, or on again.
+    ToggleHotkey,
     Delete,
     Copy,
     Cut,

@@ -152,7 +152,7 @@ impl Router {
                 button,
                 pressed,
                 at,
-            } => self.on_button(button, pressed, at),
+            } => return self.on_button(button, pressed, at),
             HookEvent::Move { x, y } => self.on_move(x, y),
             HookEvent::Nudge { dx, dy } => self.bridges.recording.nudged(dx, dy),
         }
@@ -195,7 +195,7 @@ impl Router {
         }
     }
 
-    fn on_button(&self, button: MouseButton, pressed: bool, at: Option<(i32, i32)>) {
+    fn on_button(&mut self, button: MouseButton, pressed: bool, at: Option<(i32, i32)>) -> Effects {
         let b = &self.bridges;
         b.pointer.set(button, pressed);
         if let Some((x, y)) = at {
@@ -212,6 +212,10 @@ impl Router {
             } else {
                 b.screen_click.left_release();
             }
+        }
+        match button.as_key() {
+            Some(key) => self.on_key(key, pressed),
+            None => Effects::none(),
         }
     }
 

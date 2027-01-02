@@ -276,6 +276,7 @@ fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
 fn a_later_key_recorder_takes_the_chord_from_the_first() {
     use sqyre_domain::Key;
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    crate::test_support::open_form(&mut app);
     app.sync_forms();
     edit_action(&mut app, |action| {
         action.kind = ActionKind::Wait(sqyre_domain::Wait::default());
@@ -478,6 +479,38 @@ fn cancelling_a_recording_with_the_saved_chord_held_gives_the_hotkeys_back() {
         !hotkeys_are_off(&harness),
         "releasing every key gives the macro hotkeys back"
     );
+}
+
+/// recording-input.md: mouse4 is a key the hotkey recorder saves.
+#[test]
+fn key_recorder_records_mouse4_as_the_hotkey() {
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_button_label("Hotkey");
+    harness.run_steps(2);
+    record_hotkey(&mut harness);
+    harness.run_steps(2);
+    {
+        let state = harness.state_mut();
+        state
+            .core
+            .platform
+            .bridges
+            .chords
+            .on_pressed_keys(&std::collections::HashSet::from([
+                sqyre_domain::Key::Mouse4,
+            ]));
+    }
+    harness.run_steps(2);
+    assert!(
+        harness.has_label("mouse4"),
+        "the prompt shows the side button"
+    );
+    harness.click_button_label("Save");
+    harness.run_steps(2);
+    let draft = macros_view(harness.state_mut()).meta.expect("meta draft");
+    assert_eq!(draft.value.hotkey, vec![sqyre_domain::Key::Mouse4]);
 }
 
 /// A double click on Record, its second click landing before the prompt

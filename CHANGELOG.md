@@ -7,8 +7,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Window and layout
 
 - The shield, empty item icons, window icon, tray icon, and on Linux the desktop icon take your accent colour, and change with it as soon as you pick another.
-- Closed side panels keep a thin strip at the window's edges, with pictures of the programs, tag groups or Settings sections they hold, and a mark at the top if anything in them has a problem. Rest the pointer on a strip for a quarter of a second, or leave the window by that side, to slide the panel out; it stays out while the pointer is outside the window, and a click in it keeps it open. The right panel slides out with the form of what is selected. Pointing beside an open panel still marks a place on the desktop; a click there still closes the panel. The toolbar no longer has buttons for the side panels. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
-- Side panels can be dragged as narrow as a twentieth of the window.
+- The left panel stands beside the page and shrinks to its icons, with the same rows, problem marks and view buttons at any width, down to 1.5 percent of the window. There a macro shows the first emoji of its name. Drag its edge, or click its empty space to switch between the icons and its last width.
+- The Data Editor's tabs are at the bottom of the left panel, as the Macros page's views are, one under the other when the panel is narrow.
+- The closed right panel keeps a thin strip at the window's edge, with a picture of what its form edits, and a mark at the top if anything in it has a problem. Rest the pointer on the strip for half a second, or leave the window by that side, to slide the panel out; a click in it keeps it open. Pointing beside the open panel still marks a place on the desktop; a click there closes the panel. Turn off Settings → Appearance → Open panels on hover to open it with a click instead. The toolbar no longer has buttons for the side panels.
+- The right panel can be dragged as narrow as a twentieth of the window.
 - How many things a tab, a list row, a group or a section holds shows in the same small bubble everywhere, over its top right corner.
 - The questions before overwriting, restoring or reloading explain each answer in short bullets under its name.
 - A problem is marked on the field to fix, its action and its macro in the list, all at once. Clicking a mark opens the form at that field, and a failed run's error stays on the action that failed until the macro runs again.
@@ -16,12 +18,20 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Macros
 
+- Right-click a macro and pick Favorite to have it at the top of the list too, in a Favorites group.
+- Right-click a macro and pick Disable hotkey to turn off its hotkey alone. The hotkey stays set for when you enable it again.
 - In the macro list, clicking a group's icon or name switches its hotkeys on or off. A group that is on has a border and the hotkey icon. Its arrow, or ← and →, opens and closes it. Each open group has a tinted block behind what it holds.
 - Cells of a search area are chosen in a popup from the program icon at the front of the field. The icon turns into a grid once cells are chosen. A Prompt shows the cells right away.
 - In the Logs window, clicking a section's name opens and closes it.
 - A Prompt's question can have a preset answer, and a Prompt can ask for a search area on the desktop: you pick the cells on your screen, and Esc goes on when everything is answered.
 - The action tree no longer shows a scrollbar when all its actions fit.
 - Clicking empty space of the action tree or the variables list unselects the action or variable. The macro stays.
+- Mouse 4 and Mouse 5 can be recorded as keys, for a macro hotkey, the panic key, or a wait.
+
+### Actions
+
+- A Press can click Mouse 4 or Mouse 5.
+- Follow Path moves the mouse through a recorded mouse path, at the speed it was recorded. Recording a macro keeps the mouse's real movement as such paths, and a program's Mouse Paths tab in the Data Editor lists them, draws them and records new ones.
 
 ### Action tree
 
@@ -29,6 +39,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Forms
 
+- Names can have emojis, in full colour. The smiley button at the end of a name field has them all, with a search.
 - Click anywhere in a program, macro, mask, atlas, point or search area field to pick it. Type in the picker's search, pick a variable from the same list, or pick Not set to empty the field. A program's running window is picked the same way.
 - Clicking an item that an action or a Prompt already holds no longer removes it. Right-click it and pick Remove, or click it again in the picker.
 - A point's X and Y, a search area's edges, a wait's time and a row range have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.

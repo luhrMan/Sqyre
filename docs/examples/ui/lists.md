@@ -18,6 +18,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - A cell of any icon grid shows only its item's icon, at its own proportions, or the Sqyre shield when the item has none, in the accent colour as the toolbar's shield is ([shell.md](shell.md)); it never draws the item's name, which is its accessible name.
 - An item with several icon variants shows each in turn, one a second, wherever its icon shows in a grid; the cell never changes size.
 - A row may have a row menu of its commands ([shell.md](shell.md)); a destructive one asks first ([surfaces.md](surfaces.md)).
+- The favorite macros stand in a group of their own, Favorites, first in the macro list, in the list's order, and in their tags' groups as well. A search filters it like any other group, and it is not there when it has nothing to show.
+- A macro's row menu has Rename, Favorite and its hotkey's switch side by side, then Duplicate and Delete. Favorite puts the macro in the Favorites group too; the entry then reads Unfavorite. Disable hotkey keeps the macro's hotkey set but off ([global-keys.md](../runtime/global-keys.md)); the entry then reads Enable hotkey, and it is off for a macro with no hotkey. An entry whose switch is on has a border. Both are saved in the macro, each as one undo step, and leave unsaved settings of the macro unsaved.
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, actions), Disable keeps it in place, shows it disabled, and skips it wherever it would be used; its menu entry becomes **Enable**, which puts it back.
 - A cell may be outlined by what it is (Image Search items: included ones in the run-start colour, excluded ones in the run-stop colour).
 
@@ -34,7 +36,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Filter
 
 - A list that can grow past a screenful has one search row at its top: one bordered search field — the magnifier that sorts inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (expand or collapse all, refresh) after it, or under it in a narrow panel ([layout.md](layout.md)). The row is always there.
-- A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and ranks none of its matches above another.
+- A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and ranks none of its matches above another. Only the search for an emoji differs: among so many names it finds those that have every word typed ([fields.md](fields.md)).
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
 - Typing in a list's search opens suggestions under it: the names in the whole list that match, each once. Picking one puts the whole name in the search. Nothing is suggested while the search is empty, holds a whole name, or does not have the keyboard, nor in the palette or a picker, which are searches themselves. The settings search suggests the names of sections, settings and action types, a log's search its lines. A suggestion for a program or an item is that one's icon, with its name in the tooltip.
 - Every picker is one popup from its field's value, or from a number's switch to a variable or a colour's button ([fields.md](fields.md)): a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight in the order shown, from the current value or otherwise the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open; the variables a picker of items, points or search areas has below them ([fields.md](fields.md)) are found by the same search and sorted among themselves. A picker of programs, items or icon variants is a grid of icon cells, each named in its tooltip; a pick of one closes it. A menu of commands has no search.
@@ -68,6 +70,12 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
   `Test: crates/sqyre-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
+- the one where Wheat and farm potions of three macros tagged Crops become favorites, then the list is searched for potions → Favorites (2) with both stands over Crops (3) with all three, then each group has farm potions alone  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::favorites_lead_the_list`
+- the one where a macro with no hotkey is right-clicked, Favorite is picked, and it is right-clicked again → Rename, Favorite and Disable hotkey stand on one line over Duplicate and Delete, then the star reads Unfavorite  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_macros_menu_has_its_switches_beside_rename`
+- the one where a macro has an unsaved delay, is made a favorite, and the delay is saved → the favorite is saved alone, then both are  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_macros_menu_switches_it_and_keeps_its_unsaved_settings`
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
 - the one where a picker's three options are sorted Z to A, then searched → the rows shown stay light and dark in turn, inside the popup  
   `Test: crates/sqyre-ui/src/test.rs::a_pickers_rows_stay_striped_when_sorted_and_searched`

@@ -3,7 +3,7 @@
 //! error, orange for a warning; its tooltip says why. A click goes
 //! to the problem it stands for.
 
-use sqyre_theme::Theme;
+use sqyre_theme::{Size, Theme};
 
 use super::button::{icon_button_tipped, ButtonKind};
 use super::icon::{glyph, ActionIconSpec};
@@ -42,16 +42,23 @@ pub(crate) fn problem_mark(
         true,
         mark.text(),
     );
+    go_on_click(&response, mark, intents);
+    response
+}
+
+/// A click on `mark`, shown as `response`, asks to go to its problem.
+fn go_on_click(response: &egui::Response, mark: &ProblemMark, intents: &mut Vec<Intent>) {
     if response.clicked() {
         intents.push(Intent::GoTo(mark.target().clone()));
     }
-    response
 }
 
 /// A list row with its mark after it. The row keeps its own width and
 /// gives the mark its room, so a long label is cut short before it.
 /// The nesting is the same with and without a mark: a row that gains
-/// one keeps its keyboard focus.
+/// one keeps its keyboard focus. A row that shows only its icon, in a
+/// panel too narrow for more, has the mark small beside it, at the
+/// panel's edge (`layout.md`).
 pub(crate) fn marked_row<R>(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -60,16 +67,45 @@ pub(crate) fn marked_row<R>(
     row: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     crate::layout::centred_row(ui, |ui| {
-        let room = (ui.available_width() - problem_mark_width(ui, mark)).max(0.0);
-        let shown = ui
-            .scope(|ui| {
-                ui.set_max_width(room);
-                row(ui)
-            })
-            .inner;
-        if let Some(mark) = mark {
-            problem_mark(ui, theme, mark, intents);
+        let narrow = crate::layout::narrow(ui);
+        let beside = mark.filter(|_| !narrow);
+        let room = (ui.available_width() - problem_mark_width(ui, beside)).max(0.0);
+        let shown = ui.scope(|ui| {
+            ui.set_max_width(room);
+            row(ui)
+        });
+        match mark {
+            Some(mark) if narrow => edge_mark(ui, theme, mark, shown.response.rect, intents),
+            Some(mark) => {
+                problem_mark(ui, theme, mark, intents);
+            }
+            None => {}
         }
-        shown
+        shown.inner
     })
+}
+
+/// [`problem_mark`], small, at the panel's edge beside the icon of `row`, or
+/// over its corner where there is no room beside it.
+fn edge_mark(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    mark: &ProblemMark,
+    row: egui::Rect,
+    intents: &mut Vec<Intent>,
+) {
+    let size = egui::Vec2::splat(Size::IconMark.points());
+    let corner = egui::pos2(ui.clip_rect().right(), row.bottom());
+    let at = egui::Rect::from_min_size(corner - size, size);
+    let id = ui.make_persistent_id("edge-mark");
+    let response = ui.interact(at, id, egui::Sense::click());
+    super::labeled(&response, egui::Role::Button, true, mark.text());
+    crate::surface::tip(ui, &response, mark.text());
+    // Opaque, so that it reads over the icon.
+    let pen = super::drawn::Pen::new(ui.painter());
+    let radius = super::drawn::Points::from(sqyre_theme::Radius::Xs);
+    pen.rect_filled(at, radius, ui.visuals().panel_fill);
+    let color = mark_kind(mark).color(ui, theme);
+    super::icon::paint(ui.painter(), at, &MARK_ICON, color);
+    go_on_click(&response, mark, intents);
 }

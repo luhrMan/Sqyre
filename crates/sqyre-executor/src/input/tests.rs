@@ -113,6 +113,29 @@ fn typed_text_fills_its_variables_and_is_never_logged() {
     assert!(!h.lines(&typed).iter().any(|l| l.contains("Bo")));
 }
 
+/// playback-input.md: a Press of mouse4 clicks that side button, whether
+/// it was saved as the button or as the key.
+#[test]
+fn a_press_of_mouse4_clicks_the_side_button() {
+    let h = Harness::new();
+    let press = |input| action(ActionKind::Press(Press::new(input, PressState::Tap)));
+    h.run(vec![
+        press(PressInput::Button(MouseButton::Mouse4)),
+        press(PressInput::Key(Key::Mouse4)),
+    ])
+    .expect("runs");
+    assert_eq!(
+        h.timeline.sent(),
+        [
+            Sent::Button(MouseButton::Mouse4, Stroke::Down),
+            Sent::Button(MouseButton::Mouse4, Stroke::Up),
+            Sent::Button(MouseButton::Mouse4, Stroke::Down),
+            Sent::Button(MouseButton::Mouse4, Stroke::Up),
+            Sent::ReleaseAll,
+        ]
+    );
+}
+
 #[test]
 fn a_stop_between_a_taps_down_and_up_still_lets_the_button_go() {
     for release_held_inputs in [true, false] {

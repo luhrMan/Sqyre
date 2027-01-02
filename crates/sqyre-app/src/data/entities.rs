@@ -148,6 +148,8 @@ impl DataTarget {
                 !fixed && !last && allowed(OpKind::Delete)
             }
             Command::New
+            | Command::ToggleFavorite
+            | Command::ToggleHotkey
             | Command::Save
             | Command::Copy
             | Command::Cut

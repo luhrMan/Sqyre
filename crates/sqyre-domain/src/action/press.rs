@@ -29,11 +29,20 @@ impl Default for PressInput {
 }
 
 impl PressInput {
+    /// The mouse button this press clicks, when it clicks one: a button,
+    /// or a key that is a side button.
+    pub const fn button(self) -> Option<MouseButton> {
+        match self {
+            Self::Key(key) => key.mouse_button(),
+            Self::Button(button) => Some(button),
+        }
+    }
+
     /// The macro delay that follows pressing this.
     pub const fn delay_class(self) -> DelayClass {
-        match self {
-            Self::Key(_) => DelayClass::Keyboard,
-            Self::Button(_) => DelayClass::Mouse,
+        match self.button() {
+            Some(_) => DelayClass::Mouse,
+            None => DelayClass::Keyboard,
         }
     }
 }
@@ -172,6 +181,23 @@ mod tests {
         assert_eq!(
             Press::new(PressInput::Key(Key::Ctrl), PressState::Tap).to_string(),
             "ctrl Tap"
+        );
+    }
+
+    #[test]
+    fn a_press_of_a_side_button_is_a_mouse_press() {
+        assert_eq!(
+            PressInput::Button(MouseButton::Mouse4).button(),
+            Some(MouseButton::Mouse4)
+        );
+        assert_eq!(
+            PressInput::Key(Key::Mouse5).button(),
+            Some(MouseButton::Mouse5)
+        );
+        assert_eq!(PressInput::Key(Key::A).button(), None);
+        assert_eq!(
+            PressInput::Key(Key::Mouse4).delay_class(),
+            crate::DelayClass::Mouse
         );
     }
 }

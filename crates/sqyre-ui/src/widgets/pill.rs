@@ -226,7 +226,7 @@ pub(crate) fn filter_pills(
             MenuItem::remove(FilterPick::Remove),
         ];
         let id = ui.make_persistent_id(("tag-filter", tag));
-        if let Some(pick) = row_menu(ui, theme, id, &pill, pill.has_focus(), &items) {
+        if let Some(pick) = row_menu(ui, theme, id, &pill, pill.has_focus(), items.chunks(1)) {
             picked = Some((index, pick));
         }
     }

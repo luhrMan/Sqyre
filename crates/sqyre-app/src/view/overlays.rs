@@ -829,7 +829,7 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
                     ("Point", "Point name")
                 };
                 cx.text(&format!("{noun} {}", index + 1));
-                cx.text_edit(label, "", &mut point.name, false);
+                cx.name_edit(label, "", &mut point.name, false);
             };
             cx.row(|cx| cx.place_row(&point.place, |cx| cx.horizontal(name)));
             if let Some(near) = &mut point.near {

@@ -41,7 +41,7 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::a_cells_pick_outlines_the_block_and_fills_the_picked`
 - the one where a search area is being edited and the pointer moves onto another → the outline follows the edit before it is saved, then goes around the other one
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::the_edited_place_is_outlined_and_the_one_under_the_pointer_first`
-- the one where a search area's form is open and another row in the list is pointed at, then the left panel covers that row → the other area is outlined, then the edited one again
+- the one where a search area's form is open and another row in the list is pointed at, then the left panel opens → the other area is outlined both times
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::a_list_row_beside_the_open_form_is_outlined`
 - the one where a point is selected and Sqyre is hidden, or Screen Cap opens → a square on the point, then no outline
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::a_point_is_outlined_and_nothing_is_while_it_would_be_in_the_way`

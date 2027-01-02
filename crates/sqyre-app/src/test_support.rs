@@ -244,7 +244,7 @@ fn set_panel(harness: &mut sqyre_ui::test::Harness<SqyreApp>, side: SidePanel, o
         return;
     }
     match (side, open) {
-        // Its strip opens it.
+        // Its empty space, or its strip, opens it.
         (SidePanel::Left, true) => harness.click_label("Show left panel"),
         (SidePanel::Right, true) => harness.click_label("Show right panel"),
         // An open panel has no button of its own to close it.
@@ -253,6 +253,11 @@ fn set_panel(harness: &mut sqyre_ui::test::Harness<SqyreApp>, side: SidePanel, o
         }
     }
     harness.run_steps(2);
+}
+
+/// Have the right panel open from the start, for a test of its form.
+pub(crate) fn open_form(app: &mut SqyreApp) {
+    crate::settings::open_panel(&mut app.core, SidePanel::Right);
 }
 
 /// Show the left panel when it is closed (`layout.md`).

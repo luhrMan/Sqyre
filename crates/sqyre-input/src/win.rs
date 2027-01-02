@@ -59,7 +59,8 @@ fn mouse_input(flags: u32, data: i32) -> windows::Win32::UI::Input::KeyboardAndM
 /// Press or release `button` with `SendInput`.
 fn send_button(button: MouseButton, down: bool) -> Result<(), InputError> {
     let flags = desktop::win_button_flags(button, down);
-    send_inputs(&[mouse_input(flags, 0)], &format!("button {button:?}"))
+    let data = desktop::win_button_data(button);
+    send_inputs(&[mouse_input(flags, data)], &format!("button {button:?}"))
 }
 
 /// Turn the wheel one Scroll action's worth with `SendInput`.
@@ -202,12 +203,14 @@ pub fn settle_for_automation() {
 /// The mouse buttons Windows reads as held right now.
 fn buttons_down() -> Vec<MouseButton> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1, VK_XBUTTON2,
     };
     [
         (MouseButton::Left, VK_LBUTTON),
         (MouseButton::Right, VK_RBUTTON),
         (MouseButton::Middle, VK_MBUTTON),
+        (MouseButton::Mouse4, VK_XBUTTON1),
+        (MouseButton::Mouse5, VK_XBUTTON2),
     ]
     .into_iter()
     // SAFETY: reads process-global key state by code; the sign bit means down.

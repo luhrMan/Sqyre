@@ -407,7 +407,7 @@ pub(super) fn icon_button_size(ui: &egui::Ui) -> egui::Vec2 {
 /// response with the icon square inside it. Every icon button —
 /// glyph, painted, texture, brand — paints through here, so they
 /// cannot drift apart in chrome; only the brand's icon is larger.
-fn button_chrome(
+pub(super) fn button_chrome(
     ui: &mut egui::Ui,
     icon: Size,
     padding: egui::Vec2,
@@ -597,7 +597,7 @@ mod tests {
             for icon in [
                 RowIcon::Spec(ActionIconSpec::Glyph(glyph::TRASH)),
                 RowIcon::Spec(ActionIconSpec::MouseDrag),
-                RowIcon::Spec(ActionIconSpec::PanelLeft),
+                RowIcon::Spec(ActionIconSpec::PanelRight),
             ] {
                 for kind in [
                     ButtonKind::Neutral,

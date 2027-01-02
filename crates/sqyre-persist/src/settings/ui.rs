@@ -50,7 +50,7 @@ pub struct UiSettings {
     pub window_border: bool,
     /// The window's OS title bar and resize borders.
     pub window_decorations: bool,
-    /// Open a side panel when the pointer rests on its edge, and close it
+    /// Open the right panel when the pointer rests on its edge, and close it
     /// when the pointer leaves, unless it was clicked. Off, a click on
     /// the edge opens it.
     pub open_panels_on_hover: bool,
@@ -119,7 +119,7 @@ impl Default for UiSettings {
             data_editor_items_tag_priority: Vec::new(),
             macro_sort: Retained::Known(ListSort::Ascending),
             left_panel_open: true,
-            right_panel_open: true,
+            right_panel_open: false,
         }
     }
 }

@@ -10,11 +10,13 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - On Wayland, unplugging a keyboard or mouse lets go of what was held on it, and the others go on. When none is left the hook has stopped.
 - On Linux, hotkeys, capture, input, marks and overlay buttons all take the session for the same thing, X11 or Wayland. A session that says it is X11 is X11, also with a Wayland desktop running inside it.
 - Every hook backend (X11 listen, Wayland evdev watch, Windows LL hook) only turns its native events into Sqyre keys and buttons; one router decides what they do.
+- The side buttons are keys `mouse4` and `mouse5`: every hook reports them, a chord can hold them with other keys, and they can be the panic key. Left, right and middle stay mouse buttons.
 - Esc goes to the first taker: macro recording, then screen-click recording, then the failsafe chord (Esc+Ctrl+Alt+Shift, either side of each modifier), then the panic key.
 - When a Pause waits on a lone Esc, Esc resumes it and does not stop the run. That is decided before the wait sees the key.
 - A panic key other than Esc stops the run when pressed without Ctrl or Shift. With no panic key set, no single key stops a run (the failsafe still does).
 - A stop or failsafe fires before the key reaches the continue wait, macro chords and macro recording.
 - Right Ctrl is its own key, `rctrl`, like `rshift`, `ralt` and `rcmd`: every hook and the focused-window path report it as `rctrl`, so a recorder saves `rctrl` for it. A chord matches either side of a modifier, so a chord saved with `ctrl` still fires from right Ctrl (and a chord saved with `rctrl` from left Ctrl). The failsafe folds the sides too.
+- **Hotkey off.** Disable hotkey in a macro's row menu keeps its hotkey set but never armed, whatever groups are chosen, until Enable hotkey.
 - **Hotkey tags.** A group's icon and name in the macro list switch its hotkeys, Untagged's too; switched on, they have a slight border and show the hotkey icon. Choosing groups arms only the hotkeys of the macros in them, groups under them included; with none chosen every hotkey is armed. A group under a chosen one shows as chosen and cannot be changed on its own. The choice is saved, follows a renamed tag, and drops a tag no macro has any more.
 - **Following the focused program.** With its setting on, the program in front chooses the tags instead: its name and its macro tags, those some macro has. A window that is no program's chooses none, so every hotkey is armed. While Sqyre is in front, or the desktop does not say, the last program stands. The groups cannot be switched meanwhile, and the choice made with them is kept for when the setting is off.
 - **Pressed during a run.** The running macro's own hotkey does what the setting says: nothing, stop the run, or stop it and start it again once it has ended. Every other macro's hotkey does nothing then, and does not start its macro afterwards.
@@ -23,7 +25,7 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - On Wayland the desktop can deliver shortcuts itself, where it offers that. Sqyre offers it each macro hotkey, plus stopping the run, the failsafe, and starting or ending a macro recording. The user can change their keys in the desktop's own settings, and Sqyre goes on showing the keys it suggested.
 - Sqyre asks the desktop once a macro has a hotkey, again when what it offers changes, and when Settings → Permissions → Set up shortcuts is clicked. A dismissed dialog is not shown again until one of those happens.
 - A macro hotkey the desktop delivers fires only from there; every other one, and all of them when the desktop stops delivering, fires from the hook. The hook always keeps the panic key and the failsafe.
-- Macros that share a chord are not offered, so they still come up together in the chooser. A lone Esc is not suggested as the stop shortcut, since the desktop would keep it from every other program.
+- Macros that share a chord are not offered, so they still come up together in the chooser. A lone Esc is not suggested as the stop shortcut, since the desktop would keep it from every other program. A panic key of `mouse4` or `mouse5` is not suggested either. A hotkey that holds `mouse4` or `mouse5` is not offered: the desktop cannot deliver those buttons, so the hook fires it.
 - The record shortcut starts a recording when it is let go and ends one when it is pressed, and its own keys are not recorded. It starts none while another recorder has the keys, a macro runs, no macro is selected, or a finished recording still waits for Add.
 
 ## Examples
@@ -38,6 +40,8 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - the one where Wheat's name is pressed in the macro list, then Farm's, then Farm's again → only Farm/Wheat's macro is armed, then everything in Farm (and still after Sqyre reopens), then every macro  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_groups_hotkey_switch_arms_it_alone_and_is_saved`  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::hotkey_tags_arm_only_their_macros_and_none_arms_all`
+- the one where Fight's hotkey is disabled, then enabled → every other hotkey is armed, then Fight's too  
+  `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_hotkey_turned_off_is_not_armed`
 - the one where Raid is chosen and its only macro is deleted → the choice goes with it and every hotkey is armed  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_chosen_tag_goes_with_its_last_macro`
 - the one where Farm is chosen, the hotkeys follow the focused program, and Raid's window, Sqyre, then a notes window come to the front → only Raid's macros are armed, still only Raid's, then every macro; with the setting off, Farm's again  
@@ -58,9 +62,13 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
   `Test: crates/sqyre-bridges/src/router/tests.rs::a_stop_is_raised_before_the_wait_chords_and_recording_see_the_key`
 - the one where a chord is saved as `ctrl+f1` and right Ctrl + F1 is pressed while recording → the macro fires and the recording saves `rctrl`; a chord saved as `rctrl+f1` fires from left Ctrl  
   `Test: crates/sqyre-bridges/src/router/tests.rs::right_ctrl_is_its_own_key_and_a_chord_matches_either_side`
+- the one where Farm's hotkey is `mouse4` and that side button is pressed → Farm starts, and a recording still sees the button  
+  `Test: crates/sqyre-bridges/src/router/tests.rs::mouse4_is_a_key_and_still_a_recorded_button`
 - the one where an evdev hook sends a click with no spot and no motion → the recording and the point pick take the spot from the real pointer the UI reads  
   `Test: crates/sqyre-bridges/src/router/tests.rs::with_no_hook_motion_the_recorders_read_the_pointer`
 - the one where Farm and Mine share ctrl+f1, Fish has f2 and the panic key is Esc → the desktop is offered Fish on f2, stop with no keys suggested, the failsafe chord, and record; with F12 as the panic key, stop suggests F12  
+  `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::the_desktop_is_offered_unshared_hotkeys_stop_failsafe_and_record`
+- the one where Farm's hotkey is mouse4 and Fish has f2 → the desktop is offered Fish, not Farm; with mouse4 as the panic key, stop suggests no keys
   `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::the_desktop_is_offered_unshared_hotkeys_stop_failsafe_and_record`
 - the one where the desktop delivers Farm's hotkey and the hook sees the same keys → Farm fires once; once the desktop stops delivering, the hook fires it  
   `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::a_delivered_macro_fires_once_and_the_hook_skips_it`

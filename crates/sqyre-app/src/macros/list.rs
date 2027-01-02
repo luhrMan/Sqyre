@@ -10,7 +10,10 @@ use std::sync::Arc;
 use sqyre_domain::{kind, shared_spelling, EntityName, ListSort, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op, Settings, UiSettings};
-use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems, Segment};
+use sqyre_ui::{
+    glyph, name_matches, ActionIconSpec, DescribedOption, HotkeyMark, Path, Problem, ProblemMark,
+    Problems, Segment,
+};
 
 use super::{action_error_path, macro_in, saved_problems, templates, MacroId, Selection};
 use crate::catalog::suggestions;
@@ -43,8 +46,6 @@ struct Open {
     /// The generation of the problems that `rows` are marked with, once they
     /// are.
     marked: Option<u64>,
-    /// The worst of the marks of `rows`, for the closed panel's strip.
-    mark: Option<ProblemMark>,
     /// The selected macro's name being typed, in its row.
     name: NameEdit<MacroId>,
 }
@@ -116,7 +117,26 @@ struct Listed {
     id: MacroId,
     name: String,
     runnable: bool,
+    favorite: bool,
+    hotkey: HotkeyMark,
     tags: Vec<TagName>,
+}
+
+/// Whether the hotkey of a macro with the settings `meta` starts it.
+fn hotkey_mark(meta: &MacroMeta) -> HotkeyMark {
+    if meta.hotkey.is_empty() {
+        HotkeyMark::None
+    } else if meta.hotkey_off {
+        HotkeyMark::Off
+    } else {
+        HotkeyMark::On
+    }
+}
+
+/// What stands for the macro `name` where there is no room for it: its
+/// first emoji, or the icon every macro without one has.
+fn stand_in(name: &str) -> ActionIconSpec {
+    ActionIconSpec::emoji_of(name).unwrap_or(ActionIconSpec::Glyph(glyph::FLOW_ARROW))
 }
 
 /// Commit `op`, which makes a macro, and find the macro it made.
@@ -152,7 +172,33 @@ pub(super) fn duplicate(core: &mut Core, id: MacroId) -> Option<MacroId> {
     commit_new_macro(core, Op::duplicate(target), &Path::macro_(id))
 }
 
+/// The collapse key of the favorites' group. A tag's is the spelling of a
+/// `NameKey`, so none is this.
+const FAVORITES: &str = "favorites";
+
+impl Listed {
+    /// Its row, in the group whose rows stand at `depth`.
+    fn row(&self, depth: usize) -> MacroListRow {
+        MacroListRow::Macro {
+            id: self.id,
+            name: self.name.clone(),
+            stand_in: stand_in(&self.name),
+            favorite: self.favorite,
+            hotkey: self.hotkey,
+            problem: None,
+            depth,
+        }
+    }
+}
+
 impl MacroList {
+    /// Whether the group `key` shows closed. A filter opens the groups that
+    /// hold a match (lists.md); the collapse itself is kept and returns when
+    /// the query clears.
+    fn is_collapsed(&self, key: &str) -> bool {
+        self.query.trim().is_empty() && self.collapsed.contains(key)
+    }
+
     pub(super) fn new(ui: &UiSettings) -> Self {
         Self {
             open: Open::default(),
@@ -187,6 +233,8 @@ impl MacroList {
             id,
             name: name.as_str().to_string(),
             runnable: matches!(library.runnable(id), Some(Ok(_))),
+            favorite: macro_.meta.favorite,
+            hotkey: hotkey_mark(&macro_.meta),
             tags: macro_.meta.tags.clone(),
         });
         self.open.macros = listed.collect();
@@ -332,23 +380,14 @@ impl MacroList {
         ) {
             let depth = prefix.len();
             let descending = list.sort == ListSort::Descending;
-            let macro_row = |index: usize, out: &mut Vec<MacroListRow>| {
-                let listed = &list.open.macros[index];
-                out.push(MacroListRow::Macro {
-                    id: listed.id,
-                    name: listed.name.clone(),
-                    problem: None,
-                    // `depth` is this node's children's level (the
-                    // root's direct macros sit at the top level).
-                    depth,
-                });
-            };
             let mut here = node.here.clone();
             if descending {
                 here.reverse();
             }
             for index in here {
-                macro_row(index, out);
+                // `depth` is this node's children's level (the root's
+                // direct macros sit at the top level).
+                out.push(list.open.macros[index].row(depth));
             }
             let children: Vec<(&NameKey, &Node)> = if descending {
                 node.children.iter().rev().collect()
@@ -362,10 +401,7 @@ impl MacroList {
                     .map(|k| format!("{k:?}"))
                     .collect::<Vec<_>>()
                     .join("/");
-                // A filter opens the groups that hold a match
-                // (lists.md); the collapse itself is kept and returns
-                // when the query clears.
-                let collapsed = list.query.trim().is_empty() && list.collapsed.contains(&group_key);
+                let collapsed = list.is_collapsed(&group_key);
                 let icons = program_tag_icons
                     .iter()
                     .filter(|(path, _)| path == prefix)
@@ -384,6 +420,7 @@ impl MacroList {
                     )),
                     key: group_key,
                     label: child.label.clone(),
+                    stand_in: ActionIconSpec::Glyph(glyph::TAG),
                     depth,
                     count: child.count(),
                     collapsed,
@@ -398,6 +435,29 @@ impl MacroList {
             }
         }
         let mut rows: Vec<MacroListRow> = Vec::new();
+        // The favorites lead the list, whatever its order, and stand in
+        // their tags' groups too.
+        let favorites = self.open.macros.iter();
+        let mut favorites: Vec<&Listed> = favorites
+            .filter(|listed| listed.favorite && visible(listed, &self.query))
+            .collect();
+        if descending {
+            favorites.reverse();
+        }
+        if !favorites.is_empty() {
+            rows.push(MacroListRow::Group {
+                hotkeys: None,
+                key: FAVORITES.to_string(),
+                label: "Favorites".to_string(),
+                stand_in: ActionIconSpec::Glyph(glyph::STAR),
+                depth: 0,
+                count: favorites.len(),
+                collapsed: self.is_collapsed(FAVORITES),
+                icons: Vec::new(),
+                problem: None,
+            });
+            rows.extend(favorites.iter().map(|listed| listed.row(1)));
+        }
         flatten(
             &root,
             &mut Vec::new(),
@@ -422,8 +482,6 @@ impl MacroList {
             if descending {
                 untagged.reverse();
             }
-            let filtering = !self.query.trim().is_empty();
-            let untagged_collapsed = !filtering && self.collapsed.contains("");
             rows.push(MacroListRow::Group {
                 hotkeys: (!untagged.is_empty()).then(|| {
                     let follows = data.followed_tags.is_some();
@@ -431,24 +489,20 @@ impl MacroList {
                 }),
                 key: String::new(),
                 label: "Untagged".to_string(),
+                stand_in: ActionIconSpec::Glyph(glyph::TAG),
                 depth: 0,
                 count: untagged.len() + broken.len(),
-                collapsed: untagged_collapsed,
+                collapsed: self.is_collapsed(""),
                 icons: Vec::new(),
                 problem: None,
             });
             for index in untagged {
-                let listed = &self.open.macros[index];
-                rows.push(MacroListRow::Macro {
-                    id: listed.id,
-                    name: listed.name.clone(),
-                    problem: None,
-                    depth: 1,
-                });
+                rows.push(self.open.macros[index].row(1));
             }
             for (name, error) in broken {
                 let index = rows.len();
                 rows.push(MacroListRow::Broken {
+                    stand_in: stand_in(&name),
                     name,
                     problem: ProblemMark::error(Path::root().child(Segment::Index(index)), &error),
                     depth: 1,
@@ -494,13 +548,6 @@ impl MacroList {
                 MacroListRow::Broken { .. } => {}
             }
         }
-        let marks = rows.iter().filter_map(|row| match row {
-            MacroListRow::Group { problem, .. } | MacroListRow::Macro { problem, .. } => {
-                problem.clone()
-            }
-            MacroListRow::Broken { problem, .. } => Some(problem.clone()),
-        });
-        self.open.mark = ProblemMark::merged(marks);
     }
 
     /// Show the row of macro `id`: a search that hides it is cleared, and
@@ -580,7 +627,6 @@ impl MacroList {
     ) -> MacroListView<'a> {
         MacroListView {
             macros: &self.open.rows,
-            mark: self.open.mark.as_ref(),
             selected: selection.loaded,
             selected_broken: selection.broken.as_ref().map(EntityName::as_str),
             names: &self.open.names,
