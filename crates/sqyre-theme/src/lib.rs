@@ -18,7 +18,9 @@ mod text;
 pub use blink::Blink;
 pub use color::{Color, Tint, TEXT_ON_LIGHT, TEXT_STRONG};
 pub use overlay::OverlayMetrics;
-pub use palette::{ActionPastels, ChipColors, OverlayChrome, Palette, BRAND_CREAM, BRAND_GOLD};
+pub use palette::{
+    ActionPastels, ChipColors, OverlayChrome, Palette, Parts, BRAND_CREAM, BRAND_GOLD,
+};
 pub use scale::{Density, Line, Marker, Picture, Radius, Size, Space, SURFACE_INSET};
 pub use text::{GlyphFont, TextRole, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
 
@@ -28,7 +30,7 @@ pub const DEFAULT_FONT_SIZE: f32 = 12.0;
 /// How the main window itself looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowLook {
-    /// A line in the accent colour just inside the window.
+    /// A line just inside the window.
     pub border: bool,
     /// The desktop draws the title bar and resize borders.
     pub decorations: bool,

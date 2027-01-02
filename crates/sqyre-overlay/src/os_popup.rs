@@ -76,7 +76,7 @@ pub fn layout_tip_on(
         return None;
     }
     let ui_scale = spec.ui_scale.max(0.01);
-    let (w, h, rgba) = crate::raster::rasterize_tip(text, ui_scale);
+    let (w, h, rgba) = crate::raster::rasterize_tip(text, ui_scale, spec.accent);
     if w == 0 || h == 0 || rgba.is_empty() {
         return None;
     }

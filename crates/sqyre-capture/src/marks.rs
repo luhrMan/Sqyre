@@ -1,19 +1,14 @@
-//! Marks on the desktop: gold rectangles, solid or see-through.
+//! Marks on the desktop: one-colour rectangles, solid or see-through.
 //!
 //! [`OsMarkSurface`] keeps the pool, the same on every platform; a
 //! platform only draws one mark at a time ([`Marks`]). The overlay decides
 //! which rectangles to show.
 
 use crate::CaptureError;
-use sqyre_domain::LogType;
+use sqyre_domain::{LogType, Rgb};
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::outline_geometry::{outline_edges, MarkFill};
 use sqyre_ports::DesktopRect;
-
-/// The gold every mark and the selection cover are drawn in.
-pub(crate) const STROKE_R: u8 = 255;
-pub(crate) const STROKE_G: u8 = 200;
-pub(crate) const STROKE_B: u8 = 0;
 
 /// How opaque `fill` is.
 pub(crate) const fn alpha(fill: MarkFill) -> u8 {
@@ -23,10 +18,10 @@ pub(crate) const fn alpha(fill: MarkFill) -> u8 {
     }
 }
 
-/// The gold at `alpha`, as `[r, g, b]` premultiplied by it.
+/// `color` at `alpha`, as `[r, g, b]` premultiplied by it.
 #[cfg(target_os = "linux")]
-pub(crate) fn premultiplied_stroke(alpha: u8) -> [u8; 3] {
-    [STROKE_R, STROKE_G, STROKE_B].map(|c| (u16::from(c) * u16::from(alpha) / 255) as u8)
+pub(crate) fn premultiplied(color: Rgb, alpha: u8) -> [u8; 3] {
+    [color.r, color.g, color.b].map(|c| (u16::from(c) * u16::from(alpha) / 255) as u8)
 }
 
 /// A platform's marks: one-color, click-through, topmost rectangles, by
@@ -70,9 +65,9 @@ pub struct OsMarkSurface {
 }
 
 impl OsMarkSurface {
-    /// Open the session's marks with `count` created up front.
-    pub fn open(count: usize, fill: MarkFill) -> Result<Self, CaptureError> {
-        Self::over(crate::platform_marks::open(fill)?, count, fill)
+    /// Open the session's marks in `color`, with `count` created up front.
+    pub fn open(count: usize, fill: MarkFill, color: Rgb) -> Result<Self, CaptureError> {
+        Self::over(crate::platform_marks::open(fill, color)?, count, fill)
     }
 
     fn over(marks: Box<dyn Marks>, count: usize, fill: MarkFill) -> Result<Self, CaptureError> {

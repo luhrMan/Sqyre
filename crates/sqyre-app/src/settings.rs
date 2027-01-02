@@ -9,7 +9,7 @@ mod tests;
 
 use sqyre_domain::{Action, OwnSort};
 use sqyre_persist::{PanicKey, Settings, UiSettings};
-use sqyre_theme::{Palette, Theme};
+use sqyre_theme::{Color, Palette, Parts, Theme};
 use sqyre_ui::{FrameCx, PanelOpening, Path, Segment, SidePanel, ZoomPress};
 
 use crate::core::{Core, Platform, SettingsStore};
@@ -267,16 +267,30 @@ pub(crate) fn sync_logging(settings: &Settings) {
     sqyre_ports::diag::show_on_stderr(|log_type| settings.logging.shows(log_type));
 }
 
-/// The app's look, built from the persisted appearance preferences:
-/// font sizes clamped at this point of use, the accent colour when
-/// it parses, else the brand palette.
-pub(crate) fn theme(ui: &UiSettings) -> Theme {
-    use sqyre_persist::settings::bounds;
-    let colour = |hex: &str| {
-        let rgb = sqyre_domain::Rgb::parse(hex)?;
-        Some(sqyre_theme::Color::rgb(rgb.r, rgb.g, rgb.b))
+/// The colour a setting names, else `unset`.
+fn colour(hex: &str, unset: Color) -> Color {
+    sqyre_domain::Rgb::parse(hex).map_or(unset, |rgb| Color::rgb(rgb.r, rgb.g, rgb.b))
+}
+
+/// The app's colours: the accent, else the brand gold; each part that
+/// follows it, else its own; and the action colours.
+pub(crate) fn palette(ui: &UiSettings) -> Palette {
+    let accent = colour(&ui.accent_color, sqyre_theme::BRAND_GOLD);
+    let own = &ui.part_colors;
+    let part = |hex: &str| colour(hex, accent);
+    let parts = Parts {
+        window_border: part(&own.window_border),
+        headers: part(&own.headers),
+        lines: part(&own.lines),
+        selection: part(&own.selection),
+        toolbar_shield: part(&own.toolbar_shield),
+        window_icon: part(&own.window_icon),
+        tray_icon: part(&own.tray_icon),
+        hub_button: part(&own.hub_button),
+        overlay_buttons: part(&own.overlay_buttons),
+        desktop_marks: part(&own.desktop_marks),
     };
-    let mut palette = colour(&ui.accent_color).map_or_else(Palette::brand, Palette::new);
+    let mut palette = Palette::with_parts(accent, parts);
     let own = &ui.action_colors;
     let fills = &mut palette.action_pastels;
     for (fill, hex) in [
@@ -287,8 +301,23 @@ pub(crate) fn theme(ui: &UiSettings) -> Theme {
         (&mut fills.wait, &own.wait),
         (&mut fills.miscellaneous, &own.miscellaneous),
     ] {
-        *fill = colour(hex).unwrap_or(*fill);
+        *fill = colour(hex, *fill);
     }
+    palette
+}
+
+/// What the desktop is marked in.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn mark_color(ui: &UiSettings) -> sqyre_domain::Rgb {
+    let color = palette(ui).parts.desktop_marks;
+    sqyre_domain::Rgb::new(color.r(), color.g(), color.b())
+}
+
+/// The app's look, built from the persisted appearance preferences:
+/// font sizes clamped at this point of use, and its [`palette`].
+pub(crate) fn theme(ui: &UiSettings) -> Theme {
+    use sqyre_persist::settings::bounds;
+    let palette = palette(ui);
     let base = bounds::UI_FONT_SIZE.clamp(ui.ui_font_size) as f32;
     let mono = bounds::MONO_FONT_SIZE.clamp(ui.mono_font_size) as f32;
     let density = match ui.density.effective() {

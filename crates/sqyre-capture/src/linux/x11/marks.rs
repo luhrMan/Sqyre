@@ -6,7 +6,7 @@
 //! again only configures: `XMapRaised` over a fullscreen XWayland game is what
 //! delayed the outline by seconds.
 
-use sqyre_domain::LogType;
+use sqyre_domain::{LogType, Rgb};
 use std::os::raw::{c_int, c_uint, c_ulong};
 use std::ptr;
 use x11::xfixes::{
@@ -21,7 +21,7 @@ use x11::xlib::{
 
 use crate::linux::x11::display::XDisplay;
 use crate::linux::x11::window::{
-    alloc_stroke_pixel, argb_stroke_pixel, blending_visual, CreatedWindow, OverlayWindow,
+    alloc_pixel, argb_pixel, blending_visual, CreatedWindow, OverlayWindow,
 };
 use crate::marks::{alpha, Marks};
 use crate::CaptureError;
@@ -58,7 +58,7 @@ pub struct X11Marks {
 
 impl X11Marks {
     /// Connect, with no windows yet.
-    pub fn open(fill: MarkFill) -> Result<Self, CaptureError> {
+    pub fn open(fill: MarkFill, color: Rgb) -> Result<Self, CaptureError> {
         let display = XDisplay::open()?.closing_off_thread();
         let raw = display.as_ptr();
         let screen = display.default_screen();
@@ -69,8 +69,8 @@ impl X11Marks {
                 MarkFill::Wash => blending_visual(raw),
             };
             let pixel = match &blending {
-                Some(found) => argb_stroke_pixel(found.visual, alpha(fill)),
-                None => alloc_stroke_pixel(raw, screen, XDefaultVisual(raw, screen)),
+                Some(found) => argb_pixel(found.visual, color, alpha(fill)),
+                None => alloc_pixel(raw, screen, XDefaultVisual(raw, screen), color),
             };
             let root = (XDisplayWidth(raw, screen), XDisplayHeight(raw, screen));
             (pixel, blending, root)

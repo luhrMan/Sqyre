@@ -71,7 +71,7 @@ pub(crate) fn show(ctx: &egui::Context, theme: &Theme) {
         );
         let painter = ctx.layer_painter(layer);
         let pen = Pen::new(&painter);
-        let color = to_egui_color(theme.palette().accent_line);
+        let color = to_egui_color(theme.palette().border_line());
         let line = pen.stroke(Line::Hairline.into(), color);
         let inside = egui::StrokeKind::Inside;
         pen.rect_stroke(ctx.content_rect(), Radius::Lg.into(), line, inside);

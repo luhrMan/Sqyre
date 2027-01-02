@@ -132,7 +132,7 @@ pub(super) fn preview_buttons<const N: usize>(
         let response = ui.interact(rect, id, egui::Sense::click_and_drag());
         let palette = theme.palette();
         let color = if response.hovered() || response.has_focus() {
-            palette.accent
+            palette.parts.selection
         } else {
             palette.text_strong
         };
@@ -506,7 +506,7 @@ pub(super) fn brand_texture(
     theme: &Theme,
     shell: bool,
 ) -> egui::TextureHandle {
-    let accent = theme.palette().accent;
+    let accent = theme.palette().parts.toolbar_shield;
     if textures.brand_accent() != Some(accent) {
         let options = egui::TextureOptions::LINEAR;
         let _ = textures.replace(

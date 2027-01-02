@@ -31,11 +31,50 @@ pub struct ActionColorPrefs {
 
 impl sqyre_domain::Unused for ActionColorPrefs {}
 
+/// What follows the accent colour: a hex override per part, empty for the accent.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]
+#[serde(default)]
+pub struct PartColorPrefs {
+    /// The line around the main window and around popups.
+    #[field(kind = HexColor)]
+    pub window_border: String,
+    /// Section titles. White where the colour is too dark to read.
+    #[field(kind = HexColor)]
+    pub headers: String,
+    /// Separators, panel edges and the outlines of controls.
+    #[field(kind = HexColor)]
+    pub lines: String,
+    /// What is selected, pressed or under the pointer.
+    #[field(kind = HexColor)]
+    pub selection: String,
+    /// The Sqyre shield in the toolbar.
+    #[field(kind = HexColor)]
+    pub toolbar_shield: String,
+    /// The app's icon on the window and in the taskbar.
+    #[field(kind = HexColor)]
+    pub window_icon: String,
+    /// The icon in the system tray.
+    #[field(kind = HexColor)]
+    pub tray_icon: String,
+    /// The Quick Access Hub and the buttons that fan out of it.
+    #[field(kind = HexColor)]
+    pub hub_button: String,
+    /// The border and the hovered icon of overlay buttons with no colour
+    /// of their own, and the borders of their menus and tips.
+    #[field(kind = HexColor)]
+    pub overlay_buttons: String,
+    /// The boxes drawn on the desktop around search areas, points and clicks.
+    #[field(kind = HexColor)]
+    pub desktop_marks: String,
+}
+
+impl sqyre_domain::Unused for PartColorPrefs {}
+
 /// Appearance and shell-layout preferences.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]
 #[serde(default)]
 pub struct UiSettings {
-    /// Draw a gold box on the desktop around each point and search area
+    /// Draw a box on the desktop around each point and search area
     /// that is being edited, or that what is under the pointer names.
     #[field(advanced, section = "Recording")]
     pub preview_desktop_outline: bool,
@@ -45,7 +84,7 @@ pub struct UiSettings {
     pub compact_program_headers: bool,
     /// In the Data Editor, list programs that have nothing on the tab.
     pub show_empty_program_headers: bool,
-    /// Gold border just inside the main window.
+    /// A thin border just inside the main window.
     #[field(section = "Window")]
     pub window_border: bool,
     /// The window's OS title bar and resize borders.
@@ -75,9 +114,12 @@ pub struct UiSettings {
     pub mono_font_size: i32,
     /// The UI text font family.
     pub ui_font_family: Retained<super::UiFontFamily>,
-    /// UI accent colour as `#rrggbb` (empty = Sqyre gold).
+    /// The colour of the whole app as `#rrggbb` (empty = Sqyre gold). The
+    /// parts below follow it unless they have their own.
     #[field(kind = HexColor, section = "Colors")]
     pub accent_color: String,
+    /// Parts in a colour of their own instead of the accent (empty = the accent).
+    pub part_colors: PartColorPrefs,
     /// Per-category action colour overrides.
     #[field(advanced)]
     pub action_colors: ActionColorPrefs,
@@ -114,6 +156,7 @@ impl Default for UiSettings {
             mono_font_size: 0,
             ui_font_family: Retained::Known(super::UiFontFamily::Standard),
             accent_color: String::new(),
+            part_colors: PartColorPrefs::default(),
             action_colors: ActionColorPrefs::default(),
             data_editor_items_sort: Retained::Known(CatalogItemSort::NameAsc),
             data_editor_items_tag_priority: Vec::new(),

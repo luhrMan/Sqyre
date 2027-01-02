@@ -1,23 +1,25 @@
-//! The Windows [`Marks`]: topmost, click-through popups painted with the
-//! stroke color by their class brush, layered when see-through.
+//! The Windows [`Marks`]: topmost, click-through popups each painted in
+//! the color it keeps as its user data, layered when see-through.
 
 use std::sync::OnceLock;
 
 use windows::core::w;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CreateSolidBrush, DeleteObject, InvalidateRect, UpdateWindow, HGDIOBJ,
+    CreateSolidBrush, DeleteObject, FillRect, InvalidateRect, UpdateWindow, HDC, HGDIOBJ,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, SetLayeredWindowAttributes, SetWindowPos,
-    CS_HREDRAW, CS_VREDRAW, HTTRANSPARENT, HWND_TOPMOST, LWA_ALPHA, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowLongPtrW,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, CS_HREDRAW, CS_VREDRAW,
+    GWLP_USERDATA, HTTRANSPARENT, HWND_TOPMOST, LWA_ALPHA, SWP_HIDEWINDOW, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WM_ERASEBKGND, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use super::register_class;
-use crate::marks::{alpha, Marks, STROKE_B, STROKE_G, STROKE_R};
+use crate::marks::{alpha, Marks};
 use crate::CaptureError;
+use sqyre_domain::Rgb;
 use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::DesktopRect;
 
@@ -25,6 +27,7 @@ const CLASS_NAME: windows::core::PCWSTR = w!("SqyreMark");
 
 struct WinMarks {
     fill: MarkFill,
+    color: COLORREF,
     windows: Vec<HWND>,
 }
 
@@ -34,17 +37,20 @@ struct WinMarks {
 unsafe impl Send for WinMarks {}
 
 /// Register the class; no windows yet.
-pub(crate) fn open(fill: MarkFill) -> Result<Box<dyn Marks>, CaptureError> {
+pub(crate) fn open(fill: MarkFill, color: Rgb) -> Result<Box<dyn Marks>, CaptureError> {
     ensure_class()?;
     Ok(Box::new(WinMarks {
         fill,
+        color: COLORREF(
+            u32::from(color.r) | (u32::from(color.g) << 8) | (u32::from(color.b) << 16),
+        ),
         windows: Vec::new(),
     }))
 }
 
 impl Marks for WinMarks {
     fn add(&mut self) -> Result<(), CaptureError> {
-        self.windows.push(create_mark(self.fill)?);
+        self.windows.push(create_mark(self.fill, self.color)?);
         Ok(())
     }
 
@@ -80,37 +86,23 @@ fn ensure_class() -> Result<(), CaptureError> {
     static CLASS: OnceLock<Result<(), CaptureError>> = OnceLock::new();
     CLASS
         .get_or_init(|| {
-            // SAFETY: RegisterClassW with a process-local class; the brush stays
-            // the class background for the process lifetime.
+            // SAFETY: RegisterClassW with a process-local class.
             unsafe {
                 let module = super::module()?;
-                let brush = CreateSolidBrush(COLORREF(
-                    u32::from(STROKE_R) | (u32::from(STROKE_G) << 8) | (u32::from(STROKE_B) << 16),
-                ));
-                if brush.is_invalid() {
-                    return Err(CaptureError::Message(
-                        "CreateSolidBrush failed for marks".into(),
-                    ));
-                }
                 let wc = WNDCLASSW {
                     style: CS_HREDRAW | CS_VREDRAW,
                     lpfnWndProc: Some(mark_wnd_proc),
                     hInstance: module,
-                    hbrBackground: brush,
                     lpszClassName: CLASS_NAME,
                     ..Default::default()
                 };
-                let made = register_class(&wc);
-                if !matches!(made, Ok(true)) {
-                    let _ = DeleteObject(HGDIOBJ::from(brush));
-                }
-                made.map(|_| ())
+                register_class(&wc).map(|_| ())
             }
         })
         .clone()
 }
 
-fn create_mark(fill: MarkFill) -> Result<HWND, CaptureError> {
+fn create_mark(fill: MarkFill, color: COLORREF) -> Result<HWND, CaptureError> {
     // SAFETY: the class is registered; creates an unowned, hidden popup HWND.
     unsafe {
         let module = super::module()?;
@@ -141,6 +133,8 @@ fn create_mark(fill: MarkFill) -> Result<HWND, CaptureError> {
                 "CreateWindowExW returned null HWND".into(),
             ));
         }
+        // Before the window first shows; 0 is what it was.
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, color.0 as isize);
         if fill == MarkFill::Wash {
             // A layered window is not drawn until its opacity is set.
             SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha(fill), LWA_ALPHA).map_err(|e| {
@@ -191,6 +185,22 @@ unsafe fn hide(hwnd: HWND) {
     }
 }
 
+/// Fill `hwnd` with the color it keeps; `false` when it cannot be.
+///
+/// # Safety
+/// `hwnd` is a live window of our class and `dc` its device context.
+unsafe fn paint(hwnd: HWND, dc: HDC) -> bool {
+    // SAFETY: the caller's contract; the brush is freed once used.
+    unsafe {
+        let brush = CreateSolidBrush(COLORREF(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as u32));
+        let mut area = RECT::default();
+        let filled =
+            GetClientRect(hwnd, &mut area).is_ok() && FillRect(dc, &raw const area, brush) != 0;
+        let _ = DeleteObject(HGDIOBJ::from(brush));
+        filled
+    }
+}
+
 unsafe extern "system" fn mark_wnd_proc(
     hwnd: HWND,
     msg: u32,
@@ -201,6 +211,10 @@ unsafe extern "system" fn mark_wnd_proc(
         Some(if msg == WM_NCHITTEST {
             // Click-through so screen-click recording still receives the clicks.
             LRESULT(HTTRANSPARENT as isize)
+        } else if msg == WM_ERASEBKGND {
+            // SAFETY: the system passes the window's device context in `wparam`.
+            let filled = unsafe { paint(hwnd, HDC(wparam.0 as *mut _)) };
+            LRESULT(isize::from(filled))
         } else {
             // SAFETY: invoked by the system with a valid `hwnd` of our class.
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }

@@ -6,8 +6,8 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
 
 ## Rules
 
-- The search-area outline and the recorded-point markers are gold rectangles drawn by one surface per session: layer-shell surfaces on Wayland (X11 windows when the compositor has no layer-shell), X11 windows on X11, popups on Windows.
-- While cells are picked, the outline goes around the block being dragged, else the whole search area, and every picked cell is filled edge to edge in see-through gold. Neighbouring cells are filled as one block, up to the marker limit of blocks. Where nothing blends windows (X11 without a compositor), a block is outlined instead.
+- The search-area outline and the recorded-point markers are rectangles in the accent colour, or the marks' own ([../ui/settings-preferences.md](../ui/settings-preferences.md)), drawn by one surface per session: layer-shell surfaces on Wayland (X11 windows when the compositor has no layer-shell), X11 windows on X11, popups on Windows.
+- While cells are picked, the outline goes around the block being dragged, else the whole search area, and every picked cell is filled edge to edge in that colour, see-through. Neighbouring cells are filled as one block, up to the marker limit of blocks. Where nothing blends windows (X11 without a compositor), a block is outlined instead.
 - The outline and the recorded-point markers blink, half a second on and half a second off, covered or minimized as Sqyre may be. They start on, and start over when they change, so one that moves stays in sight. While the window pictures a place, in a form or a tooltip, the outlines go on and off together with the marker in the picture that opened or changed last. The rectangle being dragged out and the fill of picked cells do not blink.
 - Both are click-through and topmost, so markers show on Wayland as the outline does.
 - With the preview setting on, as it is at first, every place being edited is outlined: the point or search area in the Data Editor's form, each member of an atlas, and each point and search area that the action in the open form, or the default of an action type, names. They are where the form has them, unsaved edits included.
@@ -17,9 +17,11 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
 
 ## Examples
 
-- the one where a search area is rubber-banded, held, then released too small → four gold edges show once, the same rectangle again sends nothing, and the too-small release clears them  
+- the one where a search area is rubber-banded, held, then released too small → four edges show once, the same rectangle again sends nothing, and the too-small release clears them  
   `Test: crates/sqyre-overlay/src/marks.rs::the_outline_sends_its_four_edges_once`
-- the one where points are recorded, a thousand of them and then none → each point draws a gold square centered on it, capped at the marker limit, and clearing sends nothing
+- the one where a place is marked and the colour changes → the marks open again in the new colour  
+  `Test: crates/sqyre-overlay/src/recording.rs::marks_open_in_the_colour_they_are_given`
+- the one where points are recorded, a thousand of them and then none → each point draws a square centered on it, capped at the marker limit, and clearing sends nothing
   `Test: crates/sqyre-overlay/src/marks.rs::markers_are_squares_on_the_points`
 - the one where an outline goes out, comes back, goes out and is then moved → its edges are hidden, shown where they were, hidden, and shown at once in the new place
   `Test: crates/sqyre-overlay/src/marks.rs::a_blinking_outline_goes_out_and_comes_back`

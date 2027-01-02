@@ -99,13 +99,13 @@ fn build_visuals(theme: &Theme) -> egui::Visuals {
     v.widgets.noninteractive.bg_stroke =
         egui::Stroke::new(Line::Hairline.width(), c(p.accent_line));
     v.widgets.noninteractive.fg_stroke.color = c(p.text_muted);
-    v.widgets.hovered.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent));
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.parts.selection));
     v.widgets.hovered.weak_bg_fill = c(p.accent_tint);
     v.widgets.hovered.bg_fill = c(p.accent_hover);
-    v.widgets.active.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent));
+    v.widgets.active.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.parts.selection));
     v.widgets.active.weak_bg_fill = c(p.accent_pressed);
     v.widgets.open.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent_line));
-    v.window_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent));
+    v.window_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.parts.window_border));
     v.text_cursor.stroke = egui::Stroke::new(Line::Focus.width(), c(p.accent));
     v
 }
@@ -218,7 +218,7 @@ pub(crate) struct Shell {
     /// which write no desktop files.
     #[cfg(target_os = "linux")]
     app_id: String,
-    /// The accent the window and desktop icons last took.
+    /// The colour the window and desktop icons last took.
     icon_accent: Option<Color>,
     window_hidden: bool,
     /// The tray-hidden state the previous frame left, for the
@@ -242,7 +242,7 @@ impl Shell {
             // What `show` does around the drawing, with none to do.
             {
                 let frame = app.frame();
-                self.follow_os_icons(ctx, frame.theme.palette().accent);
+                self.follow_os_icons(ctx, frame.theme.palette().parts.window_icon);
                 self.follow_window(ctx, frame.cx);
             }
             app.apply(Vec::new());
@@ -267,7 +267,7 @@ impl Shell {
                 cx,
                 theme,
             } = app.frame();
-            self.follow_os_icons(ui.ctx(), theme.palette().accent);
+            self.follow_os_icons(ui.ctx(), theme.palette().parts.window_icon);
             if self.installed != Some(theme) {
                 let decorations = theme.window().decorations;
                 // A window opens with the desktop's.
@@ -317,7 +317,7 @@ impl Shell {
         }
     }
 
-    /// Keep the window icon, and on Linux the desktop icon, on the accent.
+    /// Keep the window icon, and on Linux the desktop icon, in `accent`.
     fn follow_os_icons(&mut self, ctx: &egui::Context, accent: Color) {
         if self.icon_accent == Some(accent) {
             return;

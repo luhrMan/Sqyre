@@ -1,4 +1,4 @@
-//! Dedicated-thread click marker: places a hollow gold square as soon
+//! Dedicated-thread click marker: places a hollow square as soon
 //! as the executor reports a press, without waiting for a frame.
 //!
 //! Copied behaviour from the kept capture crate's `click_fx_host.rs`
@@ -10,7 +10,8 @@
 //! [`ClickFxHost::listener`] on the ports `SharedClickFx`.
 
 use crate::marks::{log_if_slow, PoolSurface, SelectionOutline};
-use sqyre_domain::LogType;
+use parking_lot::Mutex;
+use sqyre_domain::{LogType, Rgb};
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::DesktopRect;
@@ -106,28 +107,40 @@ enum Cmd {
 pub struct ClickFxHost {
     tx: mpsc::Sender<Cmd>,
     flash_ms: Arc<AtomicI32>,
+    color: Arc<Mutex<Rgb>>,
 }
 
 impl ClickFxHost {
-    /// Open the outline on a worker thread and return a handle. The
+    /// Open the outline, in `color`, on a worker thread and return a handle. The
     /// outline opens there (today's thread affinity); if it cannot,
     /// the worker drains commands until every clone drops.
-    pub fn start() -> Result<Self, sqyre_ports::CaptureError> {
+    pub fn start(color: Rgb) -> Result<Self, sqyre_ports::CaptureError> {
         let (tx, rx) = mpsc::channel::<Cmd>();
         let flash_ms = Arc::new(AtomicI32::new(FLASH_MS_DEFAULT));
         let flash_ms_worker = Arc::clone(&flash_ms);
+        let color = Arc::new(Mutex::new(color));
+        let color_worker = Arc::clone(&color);
         thread::Builder::new()
             .name("sqyre-clickfx".into())
-            .spawn(move || worker_loop(rx, flash_ms_worker))
+            .spawn(move || worker_loop(rx, flash_ms_worker, color_worker))
             .map_err(|e| sqyre_ports::CaptureError::Backend {
                 op: "spawn click-flash worker",
                 source: Arc::new(e),
             })?;
-        Ok(Self { tx, flash_ms })
+        Ok(Self {
+            tx,
+            flash_ms,
+            color,
+        })
     }
 
     pub fn set_flash_ms(&self, ms: i32) {
         self.flash_ms.store(ms.max(1), Ordering::Relaxed);
+    }
+
+    /// Draw the next marker in `color`.
+    pub fn set_color(&self, color: Rgb) {
+        *self.color.lock() = color;
     }
 
     /// Show the marker at `(x, y)` immediately (newest press wins).
@@ -154,20 +167,27 @@ fn expire(state: &mut FlashState, outline: &mut SelectionOutline<PoolSurface>) {
     }
 }
 
-fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>) {
-    mark_site("clickfx:worker:open");
-    let open_start = Instant::now();
-    let mut outline = match PoolSurface::open(4, MarkFill::Solid).map(SelectionOutline::over) {
-        Ok(o) => o,
+fn open_outline(color: Rgb) -> Option<SelectionOutline<PoolSurface>> {
+    match PoolSurface::open(4, MarkFill::Solid, color) {
+        Ok(surface) => Some(SelectionOutline::over(surface)),
         Err(e) => {
             note(
                 LogType::DesktopMarks.failed(),
                 &format!("clickfx: outline open failed: {e}"),
             );
-            // Drain until disconnect so senders do not hang forever.
-            while rx.recv().is_ok() {}
-            return;
+            None
         }
+    }
+}
+
+fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>, color: Arc<Mutex<Rgb>>) {
+    mark_site("clickfx:worker:open");
+    let open_start = Instant::now();
+    let mut drawn_in = *color.lock();
+    let Some(mut outline) = open_outline(drawn_in) else {
+        // Drain until disconnect so senders do not hang forever.
+        while rx.recv().is_ok() {}
+        return;
     };
     event_log(
         LogType::DesktopMarks,
@@ -206,6 +226,12 @@ fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>) {
             y = ny;
         }
 
+        let wanted = *color.lock();
+        if wanted != drawn_in {
+            drawn_in = wanted;
+            // The one there is stays if none opens in the new colour.
+            outline = open_outline(wanted).unwrap_or(outline);
+        }
         state.flash_ms = flash_ms.load(Ordering::Relaxed) as i64;
         let t0 = Instant::now();
         let step = state.press(x, y, Instant::now());
@@ -293,7 +319,12 @@ mod tests {
     fn a_press_without_a_worker_is_dropped() {
         let (tx, rx) = mpsc::channel();
         let flash_ms = Arc::new(AtomicI32::new(FLASH_MS_DEFAULT));
-        let host = ClickFxHost { tx, flash_ms };
+        let color = Arc::new(Mutex::new(Rgb::new(0, 0, 0)));
+        let host = ClickFxHost {
+            tx,
+            flash_ms,
+            color,
+        };
         host.set_flash_ms(0);
         assert_eq!(host.flash_ms.load(Ordering::Relaxed), 1);
         let listener = host.listener();

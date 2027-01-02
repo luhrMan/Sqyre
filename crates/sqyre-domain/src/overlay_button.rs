@@ -70,7 +70,7 @@ pub struct OverlayButton {
     )]
     #[field(advanced, kind = Bounded(Bounded::BORDER_WIDTH), section = "Border")]
     pub border_width: f64,
-    /// The border's colour; unset for Sqyre gold.
+    /// The border's colour; unset for the theme's.
     #[serde(
         rename = "bordercolor",
         default,
@@ -106,7 +106,7 @@ pub struct OverlayButton {
     )]
     #[field(advanced, kind = Bounded(Bounded::OPACITY))]
     pub icon_alpha: u8,
-    /// The icon's colour under the pointer; unset for Sqyre gold.
+    /// The icon's colour under the pointer; unset for the theme's.
     #[serde(
         rename = "iconhovercolor",
         default,

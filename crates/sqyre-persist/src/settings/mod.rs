@@ -23,7 +23,7 @@ pub use logging::LoggingSettings;
 pub use overlay::{default_quick_access_hub_button, repair_quick_access_hub, OverlaySettings};
 pub use runtime::RuntimeSettings;
 pub use sound::SoundSettings;
-pub use ui::{ActionColorPrefs, UiSettings};
+pub use ui::{ActionColorPrefs, PartColorPrefs, UiSettings};
 
 use serde::{Deserialize, Serialize};
 use sqyre_domain::{
@@ -145,6 +145,7 @@ nested_field_type!(SoundSettings);
 nested_field_type!(DataSettings);
 nested_field_type!(LoggingSettings);
 nested_field_type!(ActionColorPrefs);
+nested_field_type!(PartColorPrefs);
 
 /// All preferences, one group per concern.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]

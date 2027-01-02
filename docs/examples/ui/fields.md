@@ -99,7 +99,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-persist/src/settings/mod.rs::unusable_values_load_as_written_mark_their_rows_and_save_back_unchanged`
 - the one where a Find Pixel's Target color is #102030, empty, "{Shade}" or "red", or an overlay button has no colours of its own, and a colour's picker is opened, then pressed in twice → nothing changes until the first press, the picker stays open, and only that colour is set
   `Test: crates/sqyre-ui/src/test.rs::every_colour_of_a_form_has_a_picker`
-- the one where each colour in Settings (the accent, each action colour, a new button's two) is picked → it alone is set, as `#rrggbb`
+- the one where each colour in Settings (the accent, each themed part, each action colour, a new button's icon) is picked → it alone is set, as `#rrggbb`
   `Test: crates/sqyre-app/src/settings/tests.rs::every_colour_setting_has_a_picker`
 - the one where the settings file's colour for Wait actions is "nothex" → the Wait colour's own row is marked
   `Test: crates/sqyre-app/src/settings/tests.rs::an_unusable_action_colour_is_reported_at_its_row`

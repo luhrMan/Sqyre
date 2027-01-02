@@ -579,21 +579,15 @@ fn hide_tip(state: &mut HostState) {
 fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     hide_tip(state);
     close_context_menu(state, None);
-    let title = state
-        .core
-        .buttons
-        .get(id)
-        .map(|b| b.spec.tip.trim())
-        .filter(|t| !t.is_empty())
-        .unwrap_or(id)
-        .to_string();
     let mut pt = POINT::default();
     // SAFETY: `pt` is a valid out-param for the cursor position.
     if unsafe { GetCursorPos(&mut pt) }.is_err() {
         return;
     }
     let monitors = crate::host_common::monitor_rects(state.monitors.as_ref());
-    let Some((menu, rgba)) = PopupMenu::open(id.to_string(), title, pt.x, pt.y, &monitors) else {
+    let button = state.core.buttons.get(id);
+    let opened = button.and_then(|button| PopupMenu::open(&button.spec, (pt.x, pt.y), &monitors));
+    let Some((menu, rgba)) = opened else {
         note(
             LogType::OverlayButtons.failed(),
             "overlay-win: context menu raster empty",

@@ -195,6 +195,7 @@ fn live_click_through_map_raised_skipped_inner() {
         },
         tip: String::new(),
         ui_scale: 1.0,
+        accent: sqyre_theme::BRAND_GOLD,
         busy: false,
         visibility_gated: false,
         input_enabled: true,

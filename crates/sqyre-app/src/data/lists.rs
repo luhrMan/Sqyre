@@ -10,6 +10,7 @@ use sqyre_domain::{
 };
 use sqyre_persist::UiSettings;
 use sqyre_ports::RgbaIcon;
+use sqyre_theme::Parts;
 use sqyre_ui::{name_matches, Path, ProblemMark, RefOption, Segment};
 
 use super::entities::entities_of;
@@ -19,6 +20,7 @@ use crate::catalog::{
 };
 use crate::core::Core;
 use crate::placement::ui_scale;
+use crate::settings::palette;
 use crate::view::data::{
     program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
 };
@@ -33,6 +35,8 @@ pub(super) struct Lists {
     entity_sorts: [ListSort; 7],
     /// The items' order, which the settings keep.
     items_sort: CatalogItemSort,
+    /// What the overlay buttons' faces are drawn in.
+    colors: Parts,
 }
 
 /// What belongs to the loaded library; a reload starts it anew.
@@ -122,6 +126,7 @@ impl Lists {
             entity_queries: Default::default(),
             entity_sorts: Default::default(),
             items_sort: ui.data_editor_items_sort.effective(),
+            colors: palette(ui).parts,
         }
     }
 
@@ -130,11 +135,13 @@ impl Lists {
         self.open = Open::default();
     }
 
-    /// Take the items' order from the settings. Returns whether it is
-    /// another.
+    /// Take the items' order and the colours from the settings. Returns
+    /// whether either is another.
     pub(super) fn follow_settings(&mut self, ui: &UiSettings) -> bool {
         let saved = ui.data_editor_items_sort.effective();
-        std::mem::replace(&mut self.items_sort, saved) != saved
+        let sorted = std::mem::replace(&mut self.items_sort, saved) != saved;
+        let colors = palette(ui).parts;
+        std::mem::replace(&mut self.colors, colors) != colors || sorted
     }
 
     /// Put the items' order into the settings, when a search changed it.
@@ -288,7 +295,7 @@ impl Lists {
             label: name.to_string(),
             problem: None,
             place: place_named(kind, program_name, name),
-            icon: button_face(program, entity, face_side),
+            icon: button_face(program, entity, face_side, &self.colors),
         };
         self.open.entities = match kind {
             ProgramEntityKind::Item => {
@@ -403,11 +410,16 @@ impl Lists {
 
 /// An overlay button's face at `side` pixels, for its row to lead with
 /// (`lists.md`); none for any other entity.
-fn button_face(program: &Program, entity: DataSelection, side: u32) -> Option<RgbaIcon> {
+fn button_face(
+    program: &Program,
+    entity: DataSelection,
+    side: u32,
+    colors: &Parts,
+) -> Option<RgbaIcon> {
     match entity {
         DataSelection::OverlayButton(id) => {
             let (_, button) = program.overlay_buttons.by_id(id)?;
-            Some(sqyre_overlay::button_icon(button, side))
+            Some(sqyre_overlay::button_icon(button, side, colors))
         }
         DataSelection::Item(_)
         | DataSelection::Point(_)

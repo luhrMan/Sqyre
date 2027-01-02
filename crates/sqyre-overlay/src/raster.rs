@@ -4,9 +4,9 @@ use egui_phosphor::Variant;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fontdue::Font;
-use sqyre_theme::brand_s;
+use sqyre_theme::{brand_s, Color};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use sqyre_theme::{ChipColors, OverlayChrome, OverlayMetrics, Palette};
+use sqyre_theme::{ChipColors, OverlayChrome, OverlayMetrics};
 use std::sync::OnceLock;
 
 /// Overlay popup sizes, from the theme (one metrics value instead of
@@ -16,17 +16,11 @@ fn metrics() -> OverlayMetrics {
     OverlayMetrics::brand()
 }
 
-/// Overlay popup colours, from the theme palette.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-fn chrome() -> OverlayChrome {
-    Palette::brand().overlay
-}
-
 /// Tip panel fill as RGB, for window backing pixels (X11 tip/menu,
 /// Win32 regions share the painted panel colour).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn tip_bg_rgb() -> [u8; 3] {
-    let c = chrome().tip_bg;
+    let c = OverlayChrome::TIP_BG;
     [c.r(), c.g(), c.b()]
 }
 
@@ -139,14 +133,15 @@ pub fn tip_corner_px(ui_scale: f32) -> f32 {
 /// Opaque tip panel: `(width, height, rgba)`. Empty text → empty buffer / 0 size.
 ///
 /// `ui_scale` is egui `pixels_per_point` (OS DPI × Settings → UI scale) so tip
-/// text tracks overlay button size.
+/// text tracks overlay button size. Its border is in `accent`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub fn rasterize_tip(text: &str, ui_scale: f32) -> (u32, u32, Vec<u8>) {
+pub fn rasterize_tip(text: &str, ui_scale: f32, accent: Color) -> (u32, u32, Vec<u8>) {
     let text = text.trim();
     if text.is_empty() {
         return (0, 0, Vec::new());
     }
     let m = metrics();
+    let o = OverlayChrome::new(accent);
     let font = ui_font();
     let scale = ui_scale.max(0.01);
     let ssaa = m.tip_ssaa.max(1) as f32;
@@ -196,7 +191,7 @@ pub fn rasterize_tip(text: &str, ui_scale: f32) -> (u32, u32, Vec<u8>) {
         w: hi_w,
         h: hi_h,
     };
-    fill_rounded_panel(&mut canvas, corner, border_w);
+    fill_rounded_panel(&mut canvas, corner, border_w, o.tip_border);
 
     let ox = pad_x - ink_min_x;
     let oy = pad_y - ink_min_y;
@@ -214,7 +209,7 @@ pub fn rasterize_tip(text: &str, ui_scale: f32) -> (u32, u32, Vec<u8>) {
                 ox: (ox + g.x).round() as i32,
                 oy: (oy + g.y).round() as i32,
             },
-            chrome().tip_fg.to_rgba(),
+            o.tip_fg.to_rgba(),
         );
     }
 
@@ -225,19 +220,21 @@ pub fn rasterize_tip(text: &str, ui_scale: f32) -> (u32, u32, Vec<u8>) {
 }
 
 /// Opaque overlay context menu: `(w, h, rgba, row_hits)` in physical pixels.
-/// `hover` / `pressed` are optional row indices (including Cancel).
+/// `hover` / `pressed` are optional row indices (including Cancel); the
+/// borders are in `accent`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn rasterize_menu(
     title: &str,
     names: &[String],
     hover: Option<usize>,
     pressed: Option<usize>,
+    accent: Color,
 ) -> (u32, u32, Vec<u8>, Vec<MenuRow>) {
     if names.is_empty() {
         return (0, 0, Vec::new(), Vec::new());
     }
     let m = metrics();
-    let o = chrome();
+    let o = OverlayChrome::new(accent);
     let font = ui_font();
     let title = title.trim();
     let mut max_text = title.len().max(12) as f32 * 7.5;
@@ -271,7 +268,7 @@ pub fn rasterize_menu(
         w,
         h,
     };
-    fill_rounded_panel(&mut canvas, m.corner_px, m.tip_border_w);
+    fill_rounded_panel(&mut canvas, m.corner_px, m.tip_border_w, o.tip_border);
 
     let mut y = m.menu_pad_y;
     if !title.is_empty() {
@@ -447,7 +444,8 @@ fn draw_line_text(
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-fn fill_rounded_panel(canvas: &mut Canvas<'_>, corner: f32, border_w: f32) {
+fn fill_rounded_panel(canvas: &mut Canvas<'_>, corner: f32, border_w: f32, border: Color) {
+    let border = border.to_rgba();
     let (w, h) = (canvas.w, canvas.h);
     let r = corner.min((w.min(h) as f32) * 0.5);
     for y in 0..h as i32 {
@@ -464,7 +462,6 @@ fn fill_rounded_panel(canvas: &mut Canvas<'_>, corner: f32, border_w: f32) {
             canvas.rgba[i + 3] = 255;
             if d <= 0.0 && border_w > 0.0 && d >= -border_w {
                 let edge = ((border_w + d) / border_w).clamp(0.0, 1.0);
-                let border = chrome().tip_border.to_rgba();
                 let a = (border[3] as f32 / 255.0) * edge;
                 stamp_over(&mut canvas.rgba[i..i + 4], border, a);
             }
@@ -722,11 +719,15 @@ thread_local! {
     /// Coverage scratch for [`draw_spinner`] — the host thread repaints every
     /// busy button on each 50 ms tick; reuse the `w*h` buffer across frames.
     static SPIN_COV: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// [`draw_brand_mark`] rasters keyed by logo side in physical px — a
-    /// handful of button sizes, each rendered from SVG once per thread.
-    static BRAND_LOGO: std::cell::RefCell<Vec<(u32, Option<Vec<u8>>)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    /// [`draw_brand_mark`] rasters in one colour, by logo side in physical
+    /// px — a handful of button sizes, each rendered from SVG once per
+    /// thread and again when the colour changes.
+    static BRAND_LOGO: std::cell::RefCell<(Color, Vec<BrandLogo>)> =
+        const { std::cell::RefCell::new((sqyre_theme::BRAND_GOLD, Vec::new())) };
 }
+
+/// A logo side and its raster, `None` when the SVG failed to render.
+type BrandLogo = (u32, Option<Vec<u8>>);
 
 /// S glyph fit on a `w`×`h` face: (scale, cx, cy). Shared by the animated
 /// spinner and the busy shape union so both trace identical ink.
@@ -758,8 +759,8 @@ fn s_coverage(cov: &mut Vec<f32>, w: u32, h: u32, weight: impl Fn(f32, f32) -> f
 /// pixel size so thin strokes stay solid (point-sampling a large bitmap
 /// down to button size drops them into scattered dashes).
 ///
-/// Logo colors are the brand gold; `color[3]` scales overall opacity (hover/idle
-/// alphas from the button style). Busy state still uses the S spinner.
+/// Its S and outline are in `color`, whose alpha scales overall opacity
+/// (from the button style). Busy state still uses the S spinner.
 fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4]) {
     let side = (canvas.w.min(canvas.h) as f32 * brand_s::FACE_FILL)
         .round()
@@ -768,14 +769,19 @@ fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4]) {
     let oy = (canvas.h.saturating_sub(side) / 2) as i32;
     let a_scale = color[3] as f32 / 255.0;
     BRAND_LOGO.with(|cache| {
-        let mut cache = cache.borrow_mut();
+        let (drawn_in, cache) = &mut *cache.borrow_mut();
+        let accent = Color::rgb(color[0], color[1], color[2]);
+        if *drawn_in != accent {
+            *drawn_in = accent;
+            cache.clear();
+        }
         let logo = match cache.iter().position(|(s, _)| *s == side) {
             Some(i) => &cache[i].1,
             None => {
                 // `None` (SVG failed to render) is cached too, so a bad asset
                 // is not re-parsed every repaint; the face just stays blank.
-                let rgba = sqyre_theme::app_icon::app_icon_rgba(side, sqyre_theme::BRAND_GOLD)
-                    .map(|(rgba, _, _)| rgba);
+                let rgba =
+                    sqyre_theme::app_icon::app_icon_rgba(side, accent).map(|(rgba, _, _)| rgba);
                 cache.push((side, rgba));
                 &cache[cache.len() - 1].1
             }
@@ -858,7 +864,7 @@ mod tip_tests {
     fn tip_is_compact_and_has_ink() {
         // Every UI font candidate and the bundled fallback is proportional;
         // a monospace "Remove all Gems" would be far wider.
-        let (w, h, rgba) = rasterize_tip("Remove all Gems", 1.0);
+        let (w, h, rgba) = rasterize_tip("Remove all Gems", 1.0, sqyre_theme::BRAND_GOLD);
         assert!((70..160).contains(&w), "w={w}");
         assert!((18..=36).contains(&h), "h={h}");
         assert_eq!(rgba.len(), (w * h * 4) as usize);
@@ -893,8 +899,8 @@ mod tip_tests {
 
     #[test]
     fn tip_text_scales_with_ui_scale() {
-        let (w1, h1, _) = rasterize_tip("Remove all Gems", 1.0);
-        let (w2, h2, _) = rasterize_tip("Remove all Gems", 2.0);
+        let (w1, h1, _) = rasterize_tip("Remove all Gems", 1.0, sqyre_theme::BRAND_GOLD);
+        let (w2, h2, _) = rasterize_tip("Remove all Gems", 2.0, sqyre_theme::BRAND_GOLD);
         assert!(w2 > w1, "width should grow with UI scale: 1x={w1} 2x={w2}");
         assert!(h2 > h1, "height should grow with UI scale: 1x={h1} 2x={h2}");
         // ~2× linear; allow SSAA / rounding slack.
@@ -912,7 +918,8 @@ mod tip_tests {
     #[test]
     fn menu_draws_row_chips_and_cancel_hit() {
         let names = vec!["Row A".into(), "Row B".into()];
-        let (w, h, rgba, hits) = rasterize_menu("Farm", &names, None, None);
+        let (w, h, rgba, hits) =
+            rasterize_menu("Farm", &names, None, None, sqyre_theme::BRAND_GOLD);
         assert!(w >= 180 && h > 80, "w={w} h={h}");
         assert_eq!(hits.len(), 3); // 2 rows + Cancel
         assert_eq!(hits[0].0, "Row A");
@@ -927,7 +934,8 @@ mod tip_tests {
             bright > 100,
             "expected row chip / text ink, bright={bright}"
         );
-        let (w2, _, rgba2, _) = rasterize_menu("Farm", &names, Some(0), None);
+        let (w2, _, rgba2, _) =
+            rasterize_menu("Farm", &names, Some(0), None, sqyre_theme::BRAND_GOLD);
         assert_eq!(w, w2);
         let hover_gold = rgba2
             .chunks(4)

@@ -1,10 +1,10 @@
 //! The Wayland [`Marks`]: click-through wlr-layer-shell overlay surfaces
-//! filled with the stroke color, solid or see-through, one per rectangle.
+//! filled with one color, solid or see-through, one per rectangle.
 
 use super::layer_surface::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
-use crate::marks::{alpha, premultiplied_stroke, Marks};
+use crate::marks::{alpha, premultiplied, Marks};
 use crate::CaptureError;
-use sqyre_domain::LogType;
+use sqyre_domain::{LogType, Rgb};
 use sqyre_ports::diag::event_log;
 use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::DesktopRect;
@@ -19,7 +19,8 @@ struct LayerMark {
 
 pub struct LayerMarks {
     conn: LayerShellConn,
-    fill: MarkFill,
+    /// Premultiplied, as `wl_shm` wants it.
+    pixel: [u8; 4],
     marks: Vec<LayerMark>,
     monitor_rects: Vec<DesktopRect>,
 }
@@ -30,7 +31,7 @@ unsafe impl Send for LayerMarks {}
 
 impl LayerMarks {
     /// Connect, with no surfaces yet.
-    pub fn open(fill: MarkFill) -> Result<Self, CaptureError> {
+    pub fn open(fill: MarkFill, color: Rgb) -> Result<Self, CaptureError> {
         let conn = LayerShellConn::connect()?;
         let outputs = conn.outputs();
         if outputs.is_empty() {
@@ -43,7 +44,7 @@ impl LayerMarks {
             .collect();
         Ok(Self {
             conn,
-            fill,
+            pixel: argb(color, alpha(fill)),
             marks: Vec::new(),
             monitor_rects,
         })
@@ -68,18 +69,18 @@ impl Marks for LayerMarks {
             layer,
             output_name: primary.name,
         };
-        place(&mut self.conn, &mut mark, None, self.fill)?;
+        place(&mut self.conn, &mut mark, None, self.pixel)?;
         self.marks.push(mark);
         Ok(())
     }
 
     fn place(&mut self, index: usize, rect: DesktopRect) -> Result<(), CaptureError> {
         let mark = &mut self.marks[index];
-        place(&mut self.conn, mark, Some(rect), self.fill)
+        place(&mut self.conn, mark, Some(rect), self.pixel)
     }
 
     fn park(&mut self, index: usize) -> Result<(), CaptureError> {
-        place(&mut self.conn, &mut self.marks[index], None, self.fill)
+        place(&mut self.conn, &mut self.marks[index], None, self.pixel)
     }
 
     fn send(&mut self, _raise: usize) {
@@ -145,7 +146,7 @@ fn place(
     conn: &mut LayerShellConn,
     mark: &mut LayerMark,
     rect: Option<DesktopRect>,
-    fill: MarkFill,
+    pixel: [u8; 4],
 ) -> Result<(), CaptureError> {
     let (geom, at) = match rect {
         Some(rect) => {
@@ -184,7 +185,7 @@ fn place(
     if !conn.configure(&mark.surface, &mark.layer, 8) {
         return Err(CaptureError::Message("mark configure timed out".into()));
     }
-    paint(conn, &mark.surface, &geom, (lw, lh), fill)?;
+    paint(conn, &mark.surface, &geom, (lw, lh), pixel)?;
     Ok(())
 }
 
@@ -193,12 +194,12 @@ fn paint(
     surface: &wl_surface::WlSurface,
     geom: &OutputGeom,
     (logical_w, logical_h): (u32, u32),
-    fill: MarkFill,
+    pixel: [u8; 4],
 ) -> Result<(), CaptureError> {
     let scale = geom.scale.max(1);
     let buf_w = (logical_w as i32).saturating_mul(scale).max(1);
     let buf_h = (logical_h as i32).saturating_mul(scale).max(1);
-    let pixels = filled_argb(buf_w as usize, buf_h as usize, alpha(fill));
+    let pixels = pixel.repeat((buf_w as usize).saturating_mul(buf_h as usize));
     let shm = conn
         .state
         .globals
@@ -216,16 +217,11 @@ fn paint(
     Ok(())
 }
 
-/// `w`×`h` pixels of the stroke color at `alpha`, premultiplied as
-/// `wl_shm` wants them.
-fn filled_argb(w: usize, h: usize, alpha: u8) -> Vec<u8> {
-    let [r, g, b] = premultiplied_stroke(alpha);
-    let mut out = vec![0u8; w.saturating_mul(h).saturating_mul(4)];
-    for px in out.as_chunks_mut::<4>().0 {
-        // wl_shm Argb8888 LE: B, G, R, A
-        *px = [b, g, r, alpha];
-    }
-    out
+/// `color` at `alpha` as one `wl_shm` pixel, premultiplied.
+fn argb(color: Rgb, alpha: u8) -> [u8; 4] {
+    let [r, g, b] = premultiplied(color, alpha);
+    // wl_shm Argb8888 LE: B, G, R, A
+    [b, g, r, alpha]
 }
 
 #[cfg(test)]
@@ -235,10 +231,8 @@ mod tests {
     /// A see-through color must not be brighter than its opacity.
     #[test]
     fn a_wash_is_premultiplied() {
-        assert_eq!(
-            filled_argb(1, 1, alpha(MarkFill::Solid)),
-            [0, 200, 255, 255]
-        );
-        assert_eq!(filled_argb(1, 1, alpha(MarkFill::Wash)), [0, 70, 90, 90]);
+        let color = Rgb::new(255, 200, 0);
+        assert_eq!(argb(color, alpha(MarkFill::Solid)), [0, 200, 255, 255]);
+        assert_eq!(argb(color, alpha(MarkFill::Wash)), [0, 70, 90, 90]);
     }
 }

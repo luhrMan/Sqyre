@@ -5041,6 +5041,7 @@ dependencies = [
  "serde_json",
  "sqyre-android",
  "sqyre-capture",
+ "sqyre-domain",
  "sqyre-hotkeys",
  "sqyre-persist",
  "sqyre-ports",

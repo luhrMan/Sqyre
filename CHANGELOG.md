@@ -6,7 +6,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Window and layout
 
-- The shield, empty item icons, window icon, tray icon, and on Linux the desktop icon take your accent colour, and change with it as soon as you pick another.
+- Everything themed takes your accent colour and changes with it at once, now also the shield, the window and tray icons, the Quick Access Hub, overlay buttons and the boxes drawn on the desktop. In Settings each can have a colour of its own instead.
 - The left panel stands beside the page and shrinks to its icons, with the same rows, problem marks and view buttons at any width, down to 1.5 percent of the window. There a macro shows the first emoji of its name. Drag its edge, or click its empty space to switch between the icons and its last width. Rest the pointer on the icons to pop the whole panel out over the page until the pointer leaves; the setting Open panels on hover turns that off.
 - The Data Editor's tabs are at the bottom of the left panel, as the Macros page's views are, one under the other when the panel is narrow.
 - The closed right panel keeps a thin strip at the window's edge, with a picture of what its form edits, and a mark at the top if anything in it has a problem. Rest the pointer on the strip for half a second, or leave the window by that side, to slide the panel out; a click in it keeps it open. Pointing beside the open panel still marks a place on the desktop; a click there closes the panel. Turn off Settings → Appearance → Open panels on hover to open it with a click instead. The toolbar no longer has buttons for the side panels.

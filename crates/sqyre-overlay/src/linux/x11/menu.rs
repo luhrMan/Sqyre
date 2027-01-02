@@ -75,14 +75,6 @@ pub(super) fn define_menu_cursor(state: &HostState, win: Window) {
 }
 
 pub(super) fn open_overlay_context_menu(state: &mut HostState, id: &str, root_x: i32, root_y: i32) {
-    let title = state
-        .core
-        .buttons
-        .get(id)
-        .map(|b| b.spec.tip.trim())
-        .filter(|t| !t.is_empty())
-        .unwrap_or(id)
-        .to_string();
     note(
         LogType::OverlayButtons,
         &format!("overlay-x11: context menu id={id} at {root_x},{root_y}"),
@@ -90,8 +82,10 @@ pub(super) fn open_overlay_context_menu(state: &mut HostState, id: &str, root_x:
     close_menu(state, None);
     hide_tip(state);
     let monitors = monitor_rects(state.monitors.as_ref());
-    let Some((menu, rgba)) = PopupMenu::open(id.to_string(), title, root_x, root_y, &monitors)
-    else {
+    let button = state.core.buttons.get(id);
+    let opened =
+        button.and_then(|button| PopupMenu::open(&button.spec, (root_x, root_y), &monitors));
+    let Some((menu, rgba)) = opened else {
         note(
             LogType::OverlayButtons.failed(),
             "overlay-x11: menu raster empty",

@@ -159,7 +159,7 @@ pub(crate) fn searched<T, S: PartialEq>(
         let highlight = Highlight {
             at: search.at,
             reveal: search.reveal,
-            color: crate::shell::to_egui_color(theme.palette().accent),
+            color: crate::shell::to_egui_color(theme.palette().parts.selection),
         };
         surface::scroll_to_fit(ui, |ui| picked = show(ui, &found, highlight));
         if enter {

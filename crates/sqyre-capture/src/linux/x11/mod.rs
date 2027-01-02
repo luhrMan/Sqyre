@@ -25,6 +25,7 @@ fn backends_open_or_fail_without_panicking() {
     let _ = capture::X11Capturer::open();
     let _ = grab::X11SelectionGrab::open();
     for fill in [MarkFill::Solid, MarkFill::Wash] {
-        let _ = marks::X11Marks::open(fill).and_then(|mut marks| marks.add());
+        let _ = marks::X11Marks::open(fill, sqyre_domain::Rgb::new(255, 200, 0))
+            .and_then(|mut marks| marks.add());
     }
 }

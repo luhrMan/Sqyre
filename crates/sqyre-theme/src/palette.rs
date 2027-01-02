@@ -13,13 +13,60 @@ pub const BRAND_GOLD: Color = Color::rgb(0xdc, 0x9d, 0x2e);
 /// Brand cream (`#f5e6c0`): overlay button glyph default, tip text.
 pub const BRAND_CREAM: Color = Color::rgb(0xf5, 0xe6, 0xc0);
 
-/// The whole palette for one accent. Built only by [`Palette::new`].
+/// The parts of the look that follow the accent, each in the colour it is
+/// drawn in: the accent, or its own override from the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Parts {
+    /// The line just inside the main window, and around popups.
+    pub window_border: Color,
+    /// The titles of sections.
+    pub headers: Color,
+    /// Separators, splitters and the outlines of controls.
+    pub lines: Color,
+    /// Selected, hovered and pressed controls and rows.
+    pub selection: Color,
+    /// The shield in the toolbar.
+    pub toolbar_shield: Color,
+    /// The window's icon, and on Linux the desktop's for the app.
+    pub window_icon: Color,
+    /// The system tray icon.
+    pub tray_icon: Color,
+    /// The Quick Access Hub button and the buttons that fan out of it.
+    pub hub_button: Color,
+    /// Overlay buttons with no colour of their own, their menus and tips.
+    pub overlay_buttons: Color,
+    /// The boxes drawn on the desktop around places, finds and presses.
+    pub desktop_marks: Color,
+}
+
+impl Parts {
+    /// Every part in `accent`.
+    pub const fn all(accent: Color) -> Self {
+        Self {
+            window_border: accent,
+            headers: accent,
+            lines: accent,
+            selection: accent,
+            toolbar_shield: accent,
+            window_icon: accent,
+            tray_icon: accent,
+            hub_button: accent,
+            overlay_buttons: accent,
+            desktop_marks: accent,
+        }
+    }
+}
+
+/// The whole palette for one accent and its parts. Built only by
+/// [`Palette::with_parts`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     /// Text on [`Self::accent_selected`]; overlay button glyph default.
     pub brand_cream: Color,
-    /// Active accent: window stroke, hover/active strokes, links, cursor.
+    /// The accent: links, cursor, and what no part names.
     pub accent: Color,
+    /// The parts that follow the accent or have their own colour.
+    pub parts: Parts,
     /// A search area's fill where there is no screen to show, and the block
     /// behind an open group of a grouped list (α 13).
     pub accent_wash: Color,
@@ -32,7 +79,7 @@ pub struct Palette {
     pub accent_selected: Color,
     /// Pressed widget fill (α 0x50).
     pub accent_pressed: Color,
-    /// Separators, panel splitters, open-widget stroke, window border (α 0x80).
+    /// Separators, panel splitters, open-widget stroke (α 0x80).
     pub accent_line: Color,
 
     /// Window and panel fill.
@@ -95,8 +142,6 @@ pub struct Palette {
     pub scrim_label: Color,
     /// Floating macro / recording overlay panel.
     pub overlay_panel: Color,
-    /// Colours the native overlay hosts paint popups with (tips, menus).
-    pub overlay: OverlayChrome,
     /// Underlay behind captures and capture outlines (reads over any image).
     pub capture_underlay: Color,
 
@@ -152,30 +197,46 @@ impl ActionPastels {
 }
 
 impl Palette {
-    /// The titles of sections: the accent, where it reads on the surface.
+    /// The line just inside the main window, as faint as the other lines.
+    pub fn border_line(&self) -> Color {
+        self.parts.window_border.with_alpha(self.accent_line.a())
+    }
+
+    /// The titles of sections, in their own colour where it reads on the
+    /// surface.
     pub fn section_title(&self) -> Color {
         // Enough for text as large as they are.
-        self.accent_text(3.0)
+        self.text_in(self.parts.headers, 3.0)
     }
 
-    /// The accent for small text, which needs more contrast than
-    /// [`Self::section_title`]: the titles of a tooltip's sections, and the
-    /// keys in the YAML Macro Builder.
+    /// The titles of a tooltip's sections, whose small text needs more
+    /// contrast than [`Self::section_title`].
+    pub fn small_section_title(&self) -> Color {
+        self.text_in(self.parts.headers, 4.5)
+    }
+
+    /// The accent for small text: the keys in the YAML Macro Builder.
     pub fn small_accent_text(&self) -> Color {
-        self.accent_text(4.5)
+        self.text_in(self.accent, 4.5)
     }
 
-    /// The accent, or white where it has less than `contrast` on the surface.
-    fn accent_text(&self, contrast: f32) -> Color {
-        if self.accent.contrast_ratio(&self.surface) >= contrast {
-            self.accent
+    /// `color`, or white where it has less than `contrast` on the surface.
+    fn text_in(&self, color: Color, contrast: f32) -> Color {
+        if color.contrast_ratio(&self.surface) >= contrast {
+            color
         } else {
             self.text_strong
         }
     }
 
-    /// The palette for `accent`, with every tint derived from it.
+    /// The palette for `accent`, with every part in it.
     pub fn new(accent: Color) -> Self {
+        Self::with_parts(accent, Parts::all(accent))
+    }
+
+    /// The palette for `accent` with `parts` in their own colours, and every
+    /// tint derived from them.
+    pub fn with_parts(accent: Color, parts: Parts) -> Self {
         let danger = Color::rgb(220, 80, 80);
         let run_start = Color::rgb(0x36, 0xa2, 0x58);
         let run_stop = Color::rgb(0xe4, 0x41, 0x34);
@@ -183,12 +244,13 @@ impl Palette {
         Self {
             brand_cream: BRAND_CREAM,
             accent,
-            accent_wash: accent.with_alpha(13),
-            accent_tint: accent.with_alpha(28),
-            accent_hover: accent.with_alpha(0x35),
-            accent_selected: accent.with_alpha(0x40),
-            accent_pressed: accent.with_alpha(0x50),
-            accent_line: accent.with_alpha(0x80),
+            parts,
+            accent_wash: parts.selection.with_alpha(13),
+            accent_tint: parts.selection.with_alpha(28),
+            accent_hover: parts.selection.with_alpha(0x35),
+            accent_selected: parts.selection.with_alpha(0x40),
+            accent_pressed: parts.selection.with_alpha(0x50),
+            accent_line: parts.lines.with_alpha(0x80),
             surface: Color::gray(27),
             row_stripe: Color::rgba(0, 0, 0, 90),
             control: Color::gray(60),
@@ -218,7 +280,6 @@ impl Palette {
             scrim: Color::rgba(16, 16, 16, 170),
             scrim_label: Color::rgba(0, 0, 0, 150),
             overlay_panel: Color::rgba(20, 18, 14, 230),
-            overlay: OverlayChrome::new(accent),
             capture_underlay: Color::rgb(0, 0, 0),
             viz_pass: Color::rgb(80, 255, 120),
             viz_fail: Color::rgb(255, 200, 60),
@@ -254,7 +315,7 @@ pub struct ChipColors {
 /// Colours the native overlay hosts paint their popups with: the hover
 /// tip panel and the chooser/context menu chips. Values are the
 /// inventory of the old rasterizer's literals (`raster.rs` at the
-/// copy commit); accent-derived entries follow the palette's accent.
+/// copy commit); the borders follow [`Parts::overlay_buttons`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlayChrome {
     /// Tip panel fill.
@@ -280,22 +341,26 @@ pub struct OverlayChrome {
 }
 
 impl OverlayChrome {
-    /// Chrome for `accent` (the tip border and the pressed chip border
-    /// are the accent; the rest is the inventoried dark panel ramp).
-    pub const fn new(accent: Color) -> Self {
+    /// The tip panel's fill, the same with any accent.
+    pub const TIP_BG: Color = Color::rgb(0x1c, 0x19, 0x14);
+
+    /// Chrome for `accent`: the borders of the tip and of the rows are the
+    /// accent, dimmer at rest and brighter under the pointer. The rest is
+    /// the inventoried dark panel ramp.
+    pub fn new(accent: Color) -> Self {
         Self {
-            tip_bg: Color::rgb(0x1c, 0x19, 0x14),
+            tip_bg: Self::TIP_BG,
             tip_fg: BRAND_CREAM,
             tip_border: accent.with_alpha(0xa0),
             menu_title: Color::rgb(0xb8, 0xa8, 0x88),
             row_idle: ChipColors {
                 bg: Color::rgb(0x32, 0x2c, 0x24),
-                border: Color::rgb(0x9a, 0x78, 0x38),
+                border: accent.at_peak(0x9a),
                 fg: BRAND_CREAM,
             },
             row_hover: ChipColors {
                 bg: Color::rgb(0x4a, 0x3e, 0x2a),
-                border: Color::rgb(0xef, 0xc0, 0x4a),
+                border: accent.at_peak(0xef),
                 fg: Color::rgb(0xff, 0xf6, 0xd8),
             },
             row_pressed: ChipColors {
@@ -483,6 +548,31 @@ mod tests {
         }
     }
 
+    /// The tints and titles come from their part's colour, not the accent.
+    #[test]
+    fn a_parts_own_colour_reaches_what_it_draws() {
+        let [border, headers, lines, selection] = [
+            Color::rgb(250, 120, 120),
+            Color::rgb(120, 250, 120),
+            Color::rgb(120, 120, 250),
+            Color::rgb(250, 250, 120),
+        ];
+        let parts = Parts {
+            window_border: border,
+            headers,
+            lines,
+            selection,
+            ..Parts::all(BRAND_GOLD)
+        };
+        let p = Palette::with_parts(BRAND_GOLD, parts);
+        assert_eq!(p.border_line(), border.with_alpha(0x80));
+        assert_eq!(p.section_title(), headers);
+        assert_eq!(p.small_section_title(), headers);
+        assert_eq!(p.accent_line, lines.with_alpha(0x80));
+        assert_eq!(p.accent_selected, selection.with_alpha(0x40));
+        assert_eq!(p.small_accent_text(), BRAND_GOLD);
+    }
+
     /// A section's title reads whatever the accent (layout.md).
     #[test]
     fn section_titles_read_with_any_accent() {
@@ -532,7 +622,7 @@ mod tests {
     #[test]
     fn overlay_popup_text_meets_aa_on_its_panels() {
         let p = Palette::brand();
-        let o = &p.overlay;
+        let o = OverlayChrome::new(p.parts.overlay_buttons);
         assert!(
             o.tip_fg.contrast_ratio(&o.tip_bg) >= 4.5,
             "tip text on tip panel is below AA"

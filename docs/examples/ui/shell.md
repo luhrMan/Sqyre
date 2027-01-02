@@ -15,8 +15,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - A double click on a name or icon of the title makes that name a field, all of it selected, without opening a panel or changing the tab. It is the same rename as everywhere ([entities.md](entities.md#names)): Enter renames, Esc or the field's X keeps the old name, and a name half typed is asked about before it would go. A name that cannot be renamed, or not now, stays text or an icon.
 - The status line stands in the space between the page tabs, or Run, and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)). A click on its problem mark goes to the worst problem, then the newest of those; a click on the problem text goes to the newest problem the line names ([layout.md](layout.md)).
 - The shield opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
-- The shield's S and outline are in the accent colour, and follow it as soon as the setting changes. The shield itself stays dark.
-- The window icon, the tray icon, and on Linux the icon the desktop shows for the app, take that same accent on the S and outline, and follow it as soon as the setting changes. The packaged install icons stay the brand gold.
+- The shield's S and outline are in the accent colour, or their own ([settings-preferences.md](settings-preferences.md)), and follow it as soon as the setting changes. The shield itself stays dark.
+- The window icon, the tray icon, and on Linux the icon the desktop shows for the app, take the accent, or a colour of their own, on the S and outline, and follow it as soon as the setting changes. The packaged install icons stay the brand gold.
 
 ### Pages
 

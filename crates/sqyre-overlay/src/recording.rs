@@ -21,7 +21,7 @@ use crate::kept_marks::CoverOpenError;
 use crate::kept_marks::GrabSample;
 use crate::marks::{MarkSurface as _, PointMarkerOverlay, PoolSurface, SelectionOutline};
 use sqyre_bridges::{Recording, ScreenClick};
-use sqyre_domain::LogType;
+use sqyre_domain::{LogType, Rgb};
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::outline_geometry::{MarkFill, MARKER_CAP};
 #[cfg(target_os = "linux")]
@@ -58,6 +58,8 @@ pub struct RecordingSync<'a> {
     pub recorded_points: &'a [(i32, i32)],
     /// Rectangles to fill, see-through (desktop pixels).
     pub filled: &'a [DesktopRect],
+    /// What the marks are drawn in.
+    pub color: Rgb,
 }
 
 /// The blinking of the marks on the desktop.
@@ -132,7 +134,8 @@ trait GrabLike: Send {
 type GrabFactory = Arc<dyn Fn() -> Result<Box<dyn GrabLike>, CaptureError> + Send + Sync>;
 
 /// Opens one marks pool surface (production: the adapters' pool).
-type PoolFactory = Arc<dyn Fn(usize, MarkFill) -> Result<PoolSurface, CaptureError> + Send + Sync>;
+type PoolFactory =
+    Arc<dyn Fn(usize, MarkFill, Rgb) -> Result<PoolSurface, CaptureError> + Send + Sync>;
 
 /// The refusal a factory gives when there is no desktop host to open on.
 fn no_host(op: &'static str) -> CaptureError {
@@ -188,7 +191,7 @@ impl CoverLike for ProdCover {
 }
 
 #[cfg(target_os = "linux")]
-type CoverFactory = Arc<dyn Fn() -> Result<Box<dyn CoverLike>, CoverOpenError> + Send + Sync>;
+type CoverFactory = Arc<dyn Fn(Rgb) -> Result<Box<dyn CoverLike>, CoverOpenError> + Send + Sync>;
 
 /// Owns the selection grab/cover, outline, markers and wake poller.
 /// `sync` runs on the app's frame thread; pools open lazily there.
@@ -232,6 +235,8 @@ pub struct RecordingOverlay {
     last_desktop_sample: Option<Instant>,
     logged_macro_ptr: bool,
     blink: MarkBlink,
+    /// What the open marks are drawn in.
+    color: Rgb,
 }
 
 impl RecordingOverlay {
@@ -250,8 +255,9 @@ impl RecordingOverlay {
                     .map(|g| Box::new(ProdGrab(g)) as Box<dyn GrabLike>)
             }),
             #[cfg(target_os = "linux")]
-            Arc::new(|| {
-                InputCover::open_input_cover().map(|c| Box::new(ProdCover(c)) as Box<dyn CoverLike>)
+            Arc::new(|color| {
+                InputCover::open_input_cover(color)
+                    .map(|c| Box::new(ProdCover(c)) as Box<dyn CoverLike>)
             }),
             Arc::new(PoolSurface::open),
             #[cfg(target_os = "linux")]
@@ -275,12 +281,12 @@ impl RecordingOverlay {
             wake,
             Arc::new(|| Err(no_host("open the grab"))),
             #[cfg(target_os = "linux")]
-            Arc::new(|| {
+            Arc::new(|_| {
                 Err(crate::kept_marks::CoverOpenError::Failed(no_host(
                     "open the input cover",
                 )))
             }),
-            Arc::new(|_, _| Err(no_host("open the marks"))),
+            Arc::new(|_, _, _| Err(no_host("open the marks"))),
             #[cfg(target_os = "linux")]
             false,
         )
@@ -329,6 +335,7 @@ impl RecordingOverlay {
             last_desktop_sample: None,
             logged_macro_ptr: false,
             blink: MarkBlink::new(),
+            color: Rgb::new(0, 0, 0),
         }
     }
 
@@ -338,6 +345,7 @@ impl RecordingOverlay {
     /// wake poller nudging while anything records. Returns how long until
     /// a blinking mark changes, when there is one: call again by then.
     pub fn sync(&mut self, input: RecordingSync<'_>) -> Option<Duration> {
+        self.recolor(input.color);
         let screen_click = input.screen_click;
         let was_recording =
             screen_click.is_armed() || input.recording.is_some_and(|r| r.is_armed());
@@ -420,6 +428,18 @@ impl RecordingOverlay {
             }
         }
         lit.left
+    }
+
+    /// Marks are opened in their colour: a new one closes them, and they
+    /// open again when next shown. The cover keeps its own until the pick
+    /// is over.
+    fn recolor(&mut self, color: Rgb) {
+        if self.color != color {
+            self.color = color;
+            self.outline = None;
+            self.markers = None;
+            self.fills = None;
+        }
     }
 
     /// Dispatch: Wayland cover owns selection where the X11 grab would
@@ -515,7 +535,7 @@ impl RecordingOverlay {
             screen_click.set_grab_owns_input(true);
             screen_click.allow_hook_clicks();
             mark_site("snapshot:open");
-            match (self.cover_factory)() {
+            match (self.cover_factory)(self.color) {
                 Ok(cover) => {
                     self.cover = Some(cover);
                 }
@@ -646,7 +666,7 @@ impl RecordingOverlay {
             "outline",
             || {
                 mark_site("outline:open");
-                (self.pool_factory)(4, MarkFill::Solid).map(SelectionOutline::over)
+                (self.pool_factory)(4, MarkFill::Solid, self.color).map(SelectionOutline::over)
             },
         );
     }
@@ -676,7 +696,8 @@ impl RecordingOverlay {
             }
             return;
         }
-        let open = || (self.pool_factory)(0, MarkFill::Solid).map(PointMarkerOverlay::over);
+        let open =
+            || (self.pool_factory)(0, MarkFill::Solid, self.color).map(PointMarkerOverlay::over);
         open_once(
             &mut self.markers,
             &mut self.markers_failed,
@@ -691,7 +712,7 @@ impl RecordingOverlay {
     /// Fill `rects`, up to the marker limit. Empty hides them.
     fn sync_fills(&mut self, rects: &[DesktopRect]) {
         if !rects.is_empty() {
-            let open = || (self.pool_factory)(0, MarkFill::Wash);
+            let open = || (self.pool_factory)(0, MarkFill::Wash, self.color);
             open_once(&mut self.fills, &mut self.fills_failed, "fills", open);
         }
         if let Some(fills) = self.fills.as_mut() {
@@ -868,6 +889,31 @@ mod tests {
         overlay
     }
 
+    /// The marks open in the theme's colour, and again in a new one
+    /// (desktop-marks.md).
+    #[test]
+    fn marks_open_in_the_colour_they_are_given() {
+        let opened = Arc::new(Mutex::new(Vec::new()));
+        let asked = Arc::clone(&opened);
+        let mut overlay = overlay_with(Arc::new(|| Err(no_host("open the grab"))));
+        overlay.pool_factory = Arc::new(move |_, _, color| {
+            asked.lock().push(color);
+            Err(no_host("open the marks"))
+        });
+        let screen_click = ScreenClick::default();
+        let [red, blue] = [Rgb::new(255, 0, 0), Rgb::new(0, 0, 255)];
+        let place = [DesktopRect::new(10, 10, 50, 50)];
+        for color in [red, blue] {
+            overlay.outline_failed = false;
+            overlay.sync(RecordingSync {
+                preview: &place,
+                color,
+                ..sync_input(&screen_click, None)
+            });
+        }
+        assert_eq!(*opened.lock(), [red, blue]);
+    }
+
     fn sync_input<'a>(
         screen_click: &'a ScreenClick,
         recording: Option<&'a Recording>,
@@ -880,6 +926,7 @@ mod tests {
             pinned_find: None,
             recorded_points: &[],
             filled: &[],
+            color: Rgb::new(255, 200, 0),
         }
     }
 

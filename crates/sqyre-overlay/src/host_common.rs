@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use sqyre_bridges::PointerButtons;
 use sqyre_domain::{kind, EntityName};
 use sqyre_ports::{DesktopRect, MonitorLayout};
+use sqyre_theme::Color;
 use std::collections::HashMap;
 use std::sync::{atomic::AtomicBool, Arc};
 
@@ -37,6 +38,8 @@ pub struct OverlayButtonSpec {
     pub tip: String,
     /// egui `pixels_per_point` — tip font/padding track Settings → UI scale.
     pub ui_scale: f32,
+    /// What the borders of its tip and its menu are drawn in.
+    pub accent: Color,
     pub busy: bool,
     /// When true, the host maps this button only while visibility says found.
     pub visibility_gated: bool,
@@ -363,6 +366,7 @@ pub(crate) mod tests {
             },
             tip: "hello".into(),
             ui_scale: 1.0,
+            accent: sqyre_theme::BRAND_GOLD,
             busy: false,
             visibility_gated: false,
             input_enabled: true,
