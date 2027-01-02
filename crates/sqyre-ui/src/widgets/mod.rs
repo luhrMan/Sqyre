@@ -55,8 +55,8 @@ pub(crate) use combo::{
     Offered, Searched, Several, Value,
 };
 pub(crate) use emoji_picker::emoji_button;
-pub(crate) use multiline::LineMark;
 pub(crate) use multiline::{multiline, multiline_view, multiline_with_at_completion};
+pub(crate) use multiline::{LineMark, LineMarks};
 pub(crate) use num_entry::{number, number_reserving, number_width, optional};
 pub(crate) use text_edit::{
     list_entry, name_entry, singleline_bounded_frameless_response,

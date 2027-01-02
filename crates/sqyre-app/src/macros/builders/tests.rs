@@ -155,6 +155,12 @@ fn the_yaml_fills_the_page_and_long_lines_wrap_or_scroll() {
     assert!(bars(&harness).is_empty(), "nothing to scroll to");
 }
 
+/// Whether the line with a problem is in view: only then does it say what
+/// is wrong after its text.
+fn marked_line_shows(harness: &sqyre_ui::test::Harness<SqyreApp>) -> bool {
+    harness.draws_text_where(|text| text.starts_with("Error: YAML"))
+}
+
 /// A refused Save marks the line that causes it, and scrolls to it
 /// (fields.md).
 #[test]
@@ -185,8 +191,18 @@ fn a_refused_yaml_save_marks_its_line() {
     let problems = harness.state().core.report.problems.lock().clone();
     let scopes: Vec<_> = problems.iter().map(|one| one.scope.last_index()).collect();
     assert_eq!(scopes, [Some(last)], "only the new one");
-    let mark = format!("Error: {}", problems.iter().next().unwrap().message);
-    assert!(harness.has_label(&mark), "scrolled to");
+    assert!(marked_line_shows(&harness), "scrolled to");
+
+    // Gone to from the status line, with the edits kept and no list over it.
+    harness.wheel_at([600.0, 400.0], 5000.0);
+    harness.run_steps(20);
+    assert!(!marked_line_shows(&harness), "scrolled away");
+    let status = format!("1 problem(s): {}", problems.iter().next().unwrap().message);
+    harness.click_label(&status);
+    harness.run_steps(20);
+    assert!(marked_line_shows(&harness), "scrolled back to");
+    assert!(harness.state().macros.builders.yaml.is_dirty());
+    assert!(harness.state().submenu.is_none());
 
     let renamed = text.replace("wiat", "wait").replace("Farm", "a/b");
     harness.state_mut().macros.builders.yaml.text = renamed;
@@ -428,6 +444,59 @@ fn yaml_builder_repairs_a_broken_macro() {
         .library()
         .macro_(&NameKey::of("Bad"))
         .is_some());
+}
+
+/// A macro that does not load opens at the line that causes it, and a click
+/// on the problem goes back there (fields.md).
+#[test]
+fn a_macro_that_does_not_load_opens_at_its_line() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    let waits = "      - type: wait\n        time: 5\n".repeat(60);
+    let db = format!(
+        "macros:\n  Bad:\n    root:\n      type: loop\n      name: root\n      subactions:\n{waits}    hotkey_off: true\nprograms: {{}}\n"
+    );
+    std::fs::write(data.db_file(), db).expect("db");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
+    harness.click_label("Bad");
+    harness.run_steps(6);
+    use_middle(&mut harness);
+    let text = harness.state().macros.builders.yaml.text.clone();
+    let line = text.lines().position(|line| line.contains("hotkey_off"));
+    let problems = harness.state().core.report.problems.lock().clone();
+    let [problem] = problems.iter().collect::<Vec<_>>()[..] else {
+        panic!("one problem: {problems:?}");
+    };
+    assert_eq!(problem.scope.last_index(), line);
+    assert!(marked_line_shows(&harness), "scrolled to");
+    harness.audit_shot("yaml-builder-not-loaded");
+
+    let scroll_away = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        harness.wheel_at([600.0, 400.0], 5000.0);
+        harness.run_steps(20);
+        assert!(!marked_line_shows(harness), "scrolled away");
+    };
+    scroll_away(&mut harness);
+    let row = Path::root().child(Segment::Index(0));
+    harness.state_mut().apply(vec![Intent::GoTo(row)]);
+    harness.run_steps(20);
+    assert!(marked_line_shows(&harness), "back from the row's mark");
+
+    // Typing goes where the click put the text cursor.
+    scroll_away(&mut harness);
+    let status = format!("1 problem(s): {}", problem.message);
+    harness.click_label(&status);
+    harness.run_steps(20);
+    assert!(marked_line_shows(&harness), "back from the status line");
+    harness.type_text("# ");
+    harness.run_steps(3);
+    let typed = &harness.state().macros.builders.yaml.text;
+    assert_eq!(typed.lines().nth(line.unwrap()), Some("# hotkey_off: true"));
+    assert!(harness.state().core.report.problems.lock().is_empty());
 }
 
 /// An entry kept from loading by another macro of its name is saved under

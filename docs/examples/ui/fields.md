@@ -66,6 +66,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - The suggestions stand at the text cursor, here and in the AI builder, and open only for typing, never for moving through the text. ↑ and ↓ move through them, Enter, Tab or a click picks one, and Esc closes them and leaves the keyboard in the text. A pick replaces just what was typed, with quotes around a name that needs them; a variable's braces are completed by the rule for fields ([above](#variables-in-fields)). After a key is picked its values are offered at once.
 - Enter indents the new line to where the next key or list entry goes; on an empty list entry it leaves the list. Tab moves the line's rest, or the selected lines, one step in, and Shift+Tab moves them out.
 - Save refuses what the AI import refuses, a key Sqyre does not know included. A Save that is refused marks the line that causes it: the problem mark stands in place of its number, the message in its colour after the line's text, cut short to the room there is, and the box scrolls to it. The mark's tooltip has the whole message. Editing the text takes the mark away; the next Save checks again. Nothing is checked while typing.
+- A macro that does not load opens with the line that causes it marked in the same way, before anything is edited; when another macro's name is the cause, that is the name's line.
+- A click on the problem anywhere else, as in the status line or on the macro's row, scrolls to that line again and puts the text cursor at its start.
 
 ## Examples
 
@@ -222,6 +224,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::suggestions_stand_at_the_text_cursor_of_a_box_of_several_lines`
 - the one where a long text with an action type "wiat" is saved in the YAML builder → its line, scrolled to, has the mark and the message; once the text is edited they are gone
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_refused_yaml_save_marks_its_line`
+- the one where a macro whose last of many keys is unknown does not load and its row is clicked → the builder opens scrolled to that key's line, which has the mark; scrolled away, a click on the problem in the status line or on the row's mark goes back, with the text cursor in the line
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_macro_that_does_not_load_opens_at_its_line`
 - the one where the text is not YAML, or a macro that cannot run → the line named is that of the unclosed quote, the repeated or unknown key, the wrong value or the action
   `Test: crates/sqyre-serialize/src/document_lines.rs::text_that_cannot_be_read_names_its_line`
 - the one where "root:", Enter and "ty" are typed in the YAML builder and the suggestion is picked → the text is `root:`, then `type: ` one step in, and the action types are offered at once; moving the cursor there later offers nothing

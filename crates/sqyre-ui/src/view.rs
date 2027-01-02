@@ -1635,27 +1635,38 @@ impl<'a> ShowCx<'a> {
 
     /// The editor of a macro's YAML (`fields.md`), which fills the room
     /// that is left. A problem at entry `n` under `path` is marked at the
-    /// text's line `n`, counted from 0. Returns whether the text changed.
+    /// text's line `n`, counted from 0, and a GoTo to it or to `path` puts
+    /// the text cursor there. Returns whether the text changed.
     pub fn yaml_edit(&mut self, label: &str, value: &mut String, path: &Path) -> bool {
+        let line_at = |place: &Path| match *place.segments().strip_prefix(path.segments())? {
+            [Segment::Index(line)] => Some(line),
+            _ => None,
+        };
         let found = self.cx.problems_within(path);
         let marks: Vec<_> = found
             .iter()
             .filter_map(|problem| {
-                let below = problem.scope.segments().strip_prefix(path.segments())?;
-                let [Segment::Index(line)] = *below else {
-                    return None;
-                };
+                let line = line_at(&problem.scope)?;
                 let mark = crate::ProblemMark::of([problem])?;
                 Some(widgets::LineMark { line, mark })
             })
             .collect();
+        let cue = self.cx.problem_cue().filter(|cue| cue.is_within(path));
+        let goes_to = cue.and_then(|cue| {
+            self.cx.cue_arrived();
+            line_at(&cue).or(marks.first().map(|marked| marked.line))
+        });
+        let lines = widgets::LineMarks {
+            marks: &marks,
+            goes_to,
+        };
         let names = self.cx.variable_names();
         let variables = widgets::Variables {
             names: &names,
             theme: self.theme,
         };
         let named = |kind| self.cx.ref_options(kind);
-        widgets::yaml_edit(self.ui, label, value, variables, &named, &marks)
+        widgets::yaml_edit(self.ui, label, value, variables, &named, lines)
     }
 
     /// A read-only multi-line text display named by `label`.

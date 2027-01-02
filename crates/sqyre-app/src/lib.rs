@@ -92,7 +92,7 @@ use hooks::Hooks;
 use hotkey_tags::HotkeyTags;
 use logs::LogsWindow;
 use macros::page_view::Around;
-use macros::{templates, MacroEdits, MacroPage};
+use macros::{templates, yaml_problems_of, MacroEdits, MacroPage};
 use monitor_looks::MonitorLooks;
 use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
@@ -1140,7 +1140,9 @@ impl SqyreApp {
             }
         } else if let Some(id) = path.macro_id() {
             self.show_page(PageKind::Macros);
-            self.list_macro(id);
+            if !path.is_within(&yaml_problems_of(id)) {
+                self.list_macro(id);
+            }
             self.macros.select_macro(&self.core, id);
             self.select(&holder);
         } else if settings::section_holding(path).is_some() {
@@ -1151,6 +1153,12 @@ impl SqyreApp {
                 self.show_page(page);
             }
             self.select(path);
+            // A row of the list: a macro that does not load, whose YAML
+            // opened and marks the line that causes it.
+            if matches!(path.segments(), [Segment::Index(_)]) && self.yaml_shown() {
+                let yaml = MacroCenterKind::YamlBuilder.path();
+                return self.core.cx.cue_problem(yaml);
+            }
         }
         self.core.cx.cue_problem(path.clone());
     }
