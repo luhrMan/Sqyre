@@ -1042,13 +1042,15 @@ impl<A: App> Harness<A> {
             })
             .collect();
         let mut texts: Vec<(egui::Rect, String)> = Vec::new();
-        // The opaque badges, such as a count or a small problem mark, that
-        // stand over the corner of an icon, each with how many of `texts`
-        // were there before it. No control is this low.
+        // The opaque badges, such as a count, that stand over the corner of
+        // an icon, each with how many of `texts` were there before it. No
+        // control is this low.
         let mut badges: Vec<(egui::Rect, usize)> = Vec::new();
         let badge = |shape: &egui::epaint::RectShape| {
             shape.fill.is_opaque() && shape.rect.height() <= sqyre_theme::Size::IconMark.points()
         };
+        let window = self.window().width();
+        let bar = crate::layout::bar_width(&self.inner.ctx.global_style(), window);
         for clipped in &self.inner.output().shapes {
             let clip = clipped.clip_rect;
             // A strip one row tall that scrolls sideways shows the rest
@@ -1105,8 +1107,17 @@ impl<A: App> Harness<A> {
                             let mut over = badges.iter().filter(|(_, before)| at < *before);
                             over.any(|(badge, _)| badge.contains_rect(line))
                         };
+                        // In the left bar a small problem mark stands over its
+                        // icon with nothing behind it, but never over a count.
+                        let bar_mark = what == crate::glyph::WARNING
+                            && line.height() <= sqyre_theme::Size::IconMark.points()
+                            && line.right() <= bar;
+                        let marks = |text: &str| bar_mark && !text.is_ascii();
                         let under = texts.iter().enumerate().filter(|(at, (other, text))| {
-                            line.intersects(*other) && !one(other, text) && !on_badge(*at)
+                            line.intersects(*other)
+                                && !one(other, text)
+                                && !on_badge(*at)
+                                && !marks(text)
                         });
                         faults.extend(under.map(|(_, (_, under))| {
                             format!("{what:?} at {line:?} is over {under:?}")
