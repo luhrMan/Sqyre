@@ -21,7 +21,7 @@ pub use error::AndroidError;
 pub use frame::{Frame, FrameLayout, FrameStore, Projection, ShotRequest, DEMAND_WINDOW};
 pub use insets::{InsetStore, Insets};
 pub use overlay_input::{
-    clear_overlay_input_handlers, request_overlay_run, set_overlay_run_handler,
+    clear_overlay_input_handlers, request_overlay_run, set_overlay_run_handler, OverlayTouch,
 };
 pub use picks::DocumentPicks;
 pub use pointer::{
@@ -85,8 +85,7 @@ impl HandlerSlot {
     }
 }
 
-static STOP_HANDLER: HandlerSlot = HandlerSlot::new();
-static CONTINUE_HANDLER: HandlerSlot = HandlerSlot::new();
+static QUIT_HANDLER: HandlerSlot = HandlerSlot::new();
 static INSETS_HANDLER: HandlerSlot = HandlerSlot::new();
 
 /// Called when the system covers more or less of the window's edges, as
@@ -95,24 +94,14 @@ pub fn set_insets_handler(handler: ShellHandler) {
     INSETS_HANDLER.set(handler);
 }
 
-/// Called when the user taps Stop on the screen-recording notification.
-pub fn set_stop_handler(handler: ShellHandler) {
-    STOP_HANDLER.set(handler);
+/// Called when the user taps Quit on the notification.
+pub fn set_quit_handler(handler: ShellHandler) {
+    QUIT_HANDLER.set(handler);
 }
 
-/// Forward a Stop tap to the registered handler.
-pub fn request_stop() {
-    STOP_HANDLER.fire();
-}
-
-/// Called when the user taps Continue on the screen-recording notification.
-pub fn set_continue_handler(handler: ShellHandler) {
-    CONTINUE_HANDLER.set(handler);
-}
-
-/// Forward a Continue tap to the registered handler.
-pub fn request_continue() {
-    CONTINUE_HANDLER.fire();
+/// Forward a Quit tap to the registered handler.
+pub fn request_quit() {
+    QUIT_HANDLER.fire();
 }
 
 #[cfg(test)]
@@ -152,18 +141,5 @@ mod tests {
         let keyboard = Insets::from_px(0, 128, 0, 883);
         report_insets(keyboard);
         assert_eq!(*seen.lock(), keyboard);
-    }
-
-    #[test]
-    fn stop_and_continue_use_separate_handlers() {
-        let (stop, stop_hits) = counting_handler();
-        let (cont, cont_hits) = counting_handler();
-        set_stop_handler(stop);
-        set_continue_handler(cont);
-        request_continue();
-        request_continue();
-        request_stop();
-        assert_eq!(stop_hits.load(Ordering::SeqCst), 1);
-        assert_eq!(cont_hits.load(Ordering::SeqCst), 2);
     }
 }

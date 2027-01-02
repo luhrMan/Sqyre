@@ -41,6 +41,13 @@ pub struct OverlayButtonSpec {
     pub input_enabled: bool,
 }
 
+/// How far the corner of a `size` window can go right and down with the
+/// whole window on `screen`, in pixels.
+pub(crate) fn free_way(screen: (i32, i32), size: (u32, u32)) -> (i32, i32) {
+    let free = |length: i32, size: u32| length.saturating_sub(size as i32).max(0);
+    (free(screen.0, size.0), free(screen.1, size.1))
+}
+
 /// Desktop position committed after a relocate-mode drag (root / virtual-desktop coords).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverlayButtonMove {

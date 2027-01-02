@@ -1,7 +1,8 @@
 //! The system tray: a desktop icon with a menu whose picks arrive as
 //! commands the app applies on its frame. What the menu asks for is
 //! decided once here (labels, order); a platform backend builds its
-//! own menu from [`TRAY_MENU`] and only forwards picks.
+//! own menu from [`TRAY_MENU`] and only forwards picks. On Android the
+//! icon is a notification's, in the status bar.
 
 use crate::BackendCause;
 use thiserror::Error;
@@ -41,9 +42,6 @@ pub const TRAY_MENU: [Option<TrayCommand>; 4] = [
 /// tray; the failure never refuses the start.
 #[derive(Debug, Error)]
 pub enum TrayError {
-    /// This platform has no system tray.
-    #[error("system tray is not supported on this platform")]
-    Unsupported,
     /// The tray icon could not be rasterized.
     #[error("could not rasterize the tray icon")]
     Rasterize,
@@ -66,9 +64,9 @@ pub enum TrayError {
 /// backend was installed with, so a click while shown and idle still
 /// lands on a frame.
 pub trait Tray {
-    /// Whether an icon is installed (close-to-tray, once wired, needs
-    /// one as its way back).
-    fn is_active(&self) -> bool;
+    /// Whether the window can hide behind the icon, which then shows it
+    /// again. A phone's apps hide on their own.
+    fn can_hide_window(&self) -> bool;
 
     /// The commands queued since the last poll, oldest first.
     fn poll(&self) -> Vec<TrayCommand>;
@@ -110,10 +108,6 @@ mod tests {
 
     #[test]
     fn install_failures_say_what_happened() {
-        assert_eq!(
-            TrayError::Unsupported.to_string(),
-            "system tray is not supported on this platform"
-        );
         assert_eq!(
             TrayError::Rasterize.to_string(),
             "could not rasterize the tray icon"

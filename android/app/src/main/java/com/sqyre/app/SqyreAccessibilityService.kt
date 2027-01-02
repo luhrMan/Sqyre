@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -15,7 +16,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -33,17 +33,20 @@ class SqyreAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        StatusIcon.update(this)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         OverlayWindows.clear(this)
         instance = null
+        StatusIcon.update(this)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         OverlayWindows.clear(this)
         instance = null
+        StatusIcon.update(this)
         super.onDestroy()
     }
 
@@ -74,21 +77,47 @@ class SqyreAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0L, duration))
             .build()
+        val bounds = RectF().also { path.computeBounds(it, true) }
+        // Stop was pressed: the run ends before its next action.
+        if (OverlayWindows.awaitControlLeft() == OverlayWindows.ControlTouch.PRESSED) return SqyreBridge.OK
+        return OverlayWindows.underRunControls(bounds) { dispatchStroke(gesture, duration) }
+    }
+
+    private enum class Stroke { DONE, CANCELLED, LOST }
+
+    /** Any touch of the user's cancels a gesture, so one on a run control must not fail the run. */
+    private fun dispatchStroke(gesture: GestureDescription, duration: Long): Int {
+        while (true) {
+            val touches = OverlayWindows.controlTouches()
+            when (dispatchOnce(gesture, duration)) {
+                Stroke.DONE -> return SqyreBridge.OK
+                Stroke.LOST -> return SqyreBridge.REJECTED
+                Stroke.CANCELLED -> when (OverlayWindows.awaitControlTouch(touches)) {
+                    OverlayWindows.ControlTouch.PRESSED -> return SqyreBridge.OK
+                    OverlayWindows.ControlTouch.DRAGGED -> continue
+                    OverlayWindows.ControlTouch.NONE -> return SqyreBridge.REJECTED
+                }
+            }
+        }
+    }
+
+    private fun dispatchOnce(gesture: GestureDescription, duration: Long): Stroke {
         val done = CountDownLatch(1)
-        val completed = AtomicBoolean(false)
+        val end = AtomicReference(Stroke.LOST)
         val callback = object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                completed.set(true)
+                end.set(Stroke.DONE)
                 done.countDown()
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
+                end.set(Stroke.CANCELLED)
                 done.countDown()
             }
         }
-        if (!dispatchGesture(gesture, callback, null)) return SqyreBridge.REJECTED
-        if (!done.await(duration + GESTURE_SLACK_MS, TimeUnit.MILLISECONDS)) return SqyreBridge.REJECTED
-        return if (completed.get()) SqyreBridge.OK else SqyreBridge.REJECTED
+        if (!dispatchGesture(gesture, callback, null)) return Stroke.LOST
+        done.await(duration + GESTURE_SLACK_MS, TimeUnit.MILLISECONDS)
+        return end.get()
     }
 
     /** Append [text] to the focused editable field (hint text counts as empty). */

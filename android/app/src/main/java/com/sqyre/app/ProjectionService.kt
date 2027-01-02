@@ -1,9 +1,5 @@
 package com.sqyre.app
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -25,17 +21,13 @@ import android.util.Log
  * Foreground service holding the MediaProjection session.
  *
  * Frames go to Rust (`SqyreBridge.nativeOnFrame`), which copies one only while a
- * capture asked recently. The notification's action stops the running macro.
+ * capture asked recently. The notification is [StatusIcon]'s.
  */
 class ProjectionService : Service() {
     companion object {
         private const val TAG = "SqyreProjection"
-        private const val CHANNEL_ID = "projection"
-        private const val NOTIFICATION_ID = 1
         private const val EXTRA_RESULT_CODE = "resultCode"
         private const val EXTRA_RESULT_DATA = "resultData"
-        private const val ACTION_STOP_MACRO = "com.sqyre.app.STOP_MACRO"
-        private const val ACTION_CONTINUE_MACRO = "com.sqyre.app.CONTINUE_MACRO"
 
         @Volatile
         var running = false
@@ -57,26 +49,13 @@ class ProjectionService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.projection_channel), NotificationManager.IMPORTANCE_LOW),
-        )
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP_MACRO -> {
-                SqyreBridge.nativeOnStopRequested()
-                return START_NOT_STICKY
-            }
-            ACTION_CONTINUE_MACRO -> {
-                SqyreBridge.nativeOnContinueRequested()
-                return START_NOT_STICKY
-            }
-        }
         // Android 14+: the foreground type must be active before getMediaProjection.
-        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        startForeground(
+            StatusIcon.NOTIFICATION_ID,
+            StatusIcon.notification(this),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+        )
         if (projection != null) return START_NOT_STICKY
         val data = intent?.let { resultData(it) }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
@@ -107,6 +86,7 @@ class ProjectionService : Service() {
         projection = mp
         createDisplay(mp, workerHandler)
         running = true
+        StatusIcon.update(this)
         return START_NOT_STICKY
     }
 
@@ -176,7 +156,9 @@ class ProjectionService : Service() {
 
     private fun stopAndNotify() {
         teardown()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        // The notification may outlive the recording.
+        stopForeground(STOP_FOREGROUND_DETACH)
+        StatusIcon.update(this)
         stopSelf()
     }
 
@@ -193,27 +175,5 @@ class ProjectionService : Service() {
         thread = null
         handler = null
         SqyreBridge.nativeOnProjectionStopped()
-    }
-
-    private fun notification(): Notification {
-        return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.projection_running))
-            .setSmallIcon(R.drawable.ic_notification)
-            .setOngoing(true)
-            .addAction(action(R.string.projection_continue, ACTION_CONTINUE_MACRO, 1))
-            .addAction(action(R.string.projection_stop, ACTION_STOP_MACRO, 0))
-            .build()
-    }
-
-    /** Distinct [requestCode]s keep the two PendingIntents from replacing each other. */
-    private fun action(label: Int, action: String, requestCode: Int): Notification.Action {
-        val intent = PendingIntent.getService(
-            this,
-            requestCode,
-            Intent(this, ProjectionService::class.java).setAction(action),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        return Notification.Action.Builder(null, getString(label), intent).build()
     }
 }

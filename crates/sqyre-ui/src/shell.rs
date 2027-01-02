@@ -26,6 +26,8 @@ pub struct ShellOptions {
     /// Asked each frame which edges of the window the system draws
     /// over, where it draws over any.
     pub covered_edges: Option<fn() -> CoveredEdges>,
+    /// Told when the window has closed for good and the app is dropped.
+    pub on_closed: Option<fn()>,
 }
 
 /// How far the system's own bars, the on-screen keyboard and the
@@ -60,6 +62,7 @@ impl Default for ShellOptions {
             appimage: None,
             on_x11_window: None,
             covered_edges: None,
+            on_closed: None,
         }
     }
 }
@@ -380,6 +383,20 @@ struct ShellApp<A: App> {
     app: A,
     shell: Shell,
     covered_edges: Option<fn() -> CoveredEdges>,
+    /// Last, so it drops after the app.
+    _closed: Closed,
+}
+
+/// Tells on drop that the window has closed for good.
+#[derive(Default)]
+struct Closed(Option<fn()>);
+
+impl Drop for Closed {
+    fn drop(&mut self) {
+        if let Some(tell) = self.0 {
+            tell();
+        }
+    }
 }
 
 /// On drop, not in eframe's `on_exit`, whose arguments differ with the
@@ -442,6 +459,7 @@ pub fn run_android<A: App + 'static>(
                 app,
                 shell: Shell::default(),
                 covered_edges: options.covered_edges,
+                _closed: Closed(options.on_closed),
             }))
         }),
     )?;
@@ -544,6 +562,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
                     ..Shell::default()
                 },
                 covered_edges: options.covered_edges,
+                _closed: Closed(options.on_closed),
             }))
         }),
     )?;
@@ -833,6 +852,7 @@ mod tests {
             app,
             shell: Shell::default(),
             covered_edges,
+            _closed: Closed::default(),
         };
         let ctx = egui::Context::default();
         let mut shapes = Vec::new();
@@ -979,6 +999,7 @@ mod tests {
             }),
             shell: Shell::default(),
             covered_edges: Some(CoveredEdges::default),
+            _closed: Closed::default(),
         };
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
@@ -1097,6 +1118,7 @@ mod tests {
                 })),
                 shell: Shell::default(),
                 covered_edges: None,
+                _closed: Closed::default(),
             };
             let ctx = egui::Context::default();
             ctx.enable_accesskit();
@@ -1180,6 +1202,29 @@ mod tests {
         }
     }
 
+    /// Whoever waits for the end of the window may end the process, so the
+    /// app is dropped, and has saved, before it is told.
+    #[test]
+    fn the_end_of_the_window_is_told_after_the_app_is_dropped() {
+        static ENDED: parking_lot::Mutex<Vec<&str>> = parking_lot::Mutex::new(Vec::new());
+        struct Root;
+        impl View for Root {
+            fn show(&mut self, _cx: &mut ShowCx<'_>) {}
+        }
+        impl Drop for Root {
+            fn drop(&mut self) {
+                ENDED.lock().push("app");
+            }
+        }
+        drop(ShellApp {
+            app: TestApp::new(Root),
+            shell: Shell::default(),
+            covered_edges: None,
+            _closed: Closed(Some(|| ENDED.lock().push("told"))),
+        });
+        assert_eq!(*ENDED.lock(), ["app", "told"]);
+    }
+
     /// The box that fills its page shows what is typed over the keyboard of
     /// a phone, held upright and sideways (`layout.md`).
     #[test]
@@ -1196,6 +1241,7 @@ mod tests {
                 app,
                 shell: Shell::default(),
                 covered_edges: None,
+                _closed: Closed::default(),
             };
             let ctx = egui::Context::default();
             let mut frame =

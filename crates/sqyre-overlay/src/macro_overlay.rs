@@ -51,6 +51,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::hub_layout::HubAction;
+#[cfg(target_os = "android")]
+use crate::run_controls::{RunControls, RunState, StopPlace};
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const FOCUS_POLL: Duration = Duration::from_millis(500);
@@ -118,6 +120,12 @@ pub struct AndroidServices {
     pub on_move: Arc<dyn Fn(&str, i32, i32) + Send + Sync>,
     /// A long-press pick (`disable` / `open_settings` wire words).
     pub on_context: Arc<dyn Fn(&str, &str) + Send + Sync>,
+    /// What the run in flight is doing, known without a frame.
+    pub run_state: Arc<dyn Fn() -> RunState + Send + Sync>,
+    /// Continue was pressed.
+    pub on_continue: Arc<dyn Fn() + Send + Sync>,
+    /// The Stop button was dropped here.
+    pub on_stop_moved: Arc<dyn Fn(StopPlace) + Send + Sync>,
 }
 
 /// The ports the visibility gate poller searches through.
@@ -784,7 +792,11 @@ impl MacroOverlay {
                 editor_pinned: false,
             });
         }
-        if specs.is_empty() {
+        // `ppp` is the window's zoom alone: the monitors tell no scale on a
+        // phone, whose screen has several pixels to a point.
+        let density = self.android_services.as_ref().map(|a| a.windows.density());
+        let controls = RunControls::wanted(&snapshot.settings, ppp * density.unwrap_or(1.0));
+        if specs.is_empty() && controls.is_none() {
             if let Some(host) = self.android_host.take() {
                 host.shutdown();
             }
@@ -794,6 +806,7 @@ impl MacroOverlay {
         if let Some(host) = &self.android_host {
             host.set_relocate(snapshot.relocate);
             host.set_show_over_sqyre(snapshot.settings.buttons_over_sqyre);
+            host.set_run_controls(controls);
             host.set_buttons(specs);
         }
     }
@@ -820,6 +833,9 @@ impl MacroOverlay {
             on_tap_run: Arc::clone(&android.on_tap_run),
             on_move: Arc::clone(&android.on_move),
             on_context: Arc::clone(&android.on_context),
+            run_state: Arc::clone(&android.run_state),
+            on_continue: Arc::clone(&android.on_continue),
+            on_stop_moved: Arc::clone(&android.on_stop_moved),
         };
         match crate::android::AndroidButtonHost::start(services) {
             Some(host) => {
@@ -1039,7 +1055,7 @@ fn hub_tip(id: &str) -> String {
 }
 
 /// Painted face for one stored button at resolved desktop position.
-fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::ButtonFace {
+pub(crate) fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::ButtonFace {
     let ppp = ppp.max(0.01);
     let size_pt = Bounded::BUTTON_SIZE.clamp(button.size) as f32;
     let phys = (size_pt * ppp).round().max(1.0);

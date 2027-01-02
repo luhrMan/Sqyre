@@ -64,10 +64,9 @@ impl AdapterSet {
     ) -> Result<Self, sqyre_ports::InputError> {
         let capture = Arc::new(OsCapture::new());
         let search = Arc::new(VisionSearch::new());
-        // The tray icon installs here, at startup, on the platforms
-        // that have one; a failure is a diag line, never a refused
-        // start (the window simply has no icon to hide behind).
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        // The tray icon installs here, at startup; a failure is a diag
+        // line, never a refused start (the window simply has no icon to
+        // hide behind).
         let tray: Option<Rc<dyn Tray>> =
             match crate::tray::OsTray::install(sqyre_domain::APP_ID, "Sqyre", wake) {
                 Ok(tray) => Some(Rc::new(tray)),
@@ -79,11 +78,6 @@ impl AdapterSet {
                     None
                 }
             };
-        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-        let tray: Option<Rc<dyn Tray>> = {
-            let _ = wake;
-            None
-        };
         Ok(Self {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             host: Some(sqyre_overlay::HostServices {

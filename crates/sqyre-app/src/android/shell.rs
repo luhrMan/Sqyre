@@ -1,6 +1,6 @@
 //! The Android shell's app-level slots over the `sqyre-android`
-//! bridge: notification Stop/Continue and overlay-button runs are
-//! handlers the app installs once, and document picks are the one
+//! bridge: overlay-button runs are a
+//! handler the app installs once, and document picks are the one
 //! pick store the Kotlin shell answers into. The app owns the values
 //! behind these slots ([`install_shell_handlers`] only hands them
 //! over); the android crate's process-wide slots stay its own.
@@ -19,9 +19,7 @@ pub struct DocumentPicks {
 
 impl DocumentPicks {
     pub fn new() -> Self {
-        Self {
-            inner: sqyre_android::picks(),
-        }
+        Self::default()
     }
 
     /// Start a pick and return its id. A newer pick supersedes an
@@ -50,22 +48,16 @@ impl DocumentPicks {
 
 impl Default for DocumentPicks {
     fn default() -> Self {
-        Self::new()
+        Self {
+            inner: sqyre_android::picks(),
+        }
     }
 }
 
-/// Hand the app's shell handlers to the kept bridge's slots: Stop
-/// and Continue from the screen-recording notification, and overlay
-/// button runs. Each handler is a value the app built once; firing
-/// happens on the shell's threads, after the bridge releases its
-/// lock.
-pub fn install_shell_handlers(
-    stop: Arc<dyn Fn() + Send + Sync>,
-    continue_: Arc<dyn Fn() + Send + Sync>,
-    overlay_run: Arc<dyn Fn(&str) + Send + Sync>,
-) {
-    sqyre_android::set_stop_handler(stop);
-    sqyre_android::set_continue_handler(continue_);
+/// Hand the app's handler of overlay-button runs to the kept bridge's
+/// slot. It is a value the app built once; firing happens on the
+/// shell's threads, after the bridge releases its lock.
+pub fn install_shell_handlers(overlay_run: Arc<dyn Fn(&str) + Send + Sync>) {
     sqyre_android::set_overlay_run_handler(overlay_run);
 }
 
@@ -76,31 +68,13 @@ mod tests {
 
     #[test]
     fn installed_handlers_reach_the_bridge_slots() {
-        let stops = Arc::new(AtomicUsize::new(0));
-        let continues = Arc::new(AtomicUsize::new(0));
         let runs = Arc::new(AtomicUsize::new(0));
-        let (stop_hits, continue_hits, run_hits) = (
-            Arc::clone(&stops),
-            Arc::clone(&continues),
-            Arc::clone(&runs),
-        );
-        install_shell_handlers(
-            Arc::new(move || {
-                stop_hits.fetch_add(1, Ordering::SeqCst);
-            }),
-            Arc::new(move || {
-                continue_hits.fetch_add(1, Ordering::SeqCst);
-            }),
-            Arc::new(move |name| {
-                assert_eq!(name, "Farm");
-                run_hits.fetch_add(1, Ordering::SeqCst);
-            }),
-        );
-        sqyre_android::request_stop();
-        sqyre_android::request_continue();
+        let run_hits = Arc::clone(&runs);
+        install_shell_handlers(Arc::new(move |name| {
+            assert_eq!(name, "Farm");
+            run_hits.fetch_add(1, Ordering::SeqCst);
+        }));
         sqyre_android::request_overlay_run("Farm");
-        assert_eq!(stops.load(Ordering::SeqCst), 1);
-        assert_eq!(continues.load(Ordering::SeqCst), 1);
         assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
 

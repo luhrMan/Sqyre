@@ -721,16 +721,16 @@ impl crate::CuePlayer for RecordingCues {
 /// is recorded.
 #[derive(Debug)]
 pub struct FakeTray {
-    active: bool,
+    can_hide_window: bool,
     queued: Mutex<std::collections::VecDeque<TrayCommand>>,
     syncs: Mutex<Vec<bool>>,
     icons: Mutex<Vec<(u32, u32, Vec<u8>)>>,
 }
 
 impl FakeTray {
-    pub fn new(active: bool) -> Self {
+    pub fn new(can_hide_window: bool) -> Self {
         Self {
-            active,
+            can_hide_window,
             queued: Mutex::default(),
             syncs: Mutex::default(),
             icons: Mutex::default(),
@@ -754,8 +754,8 @@ impl FakeTray {
 }
 
 impl Tray for FakeTray {
-    fn is_active(&self) -> bool {
-        self.active
+    fn can_hide_window(&self) -> bool {
+        self.can_hide_window
     }
 
     fn poll(&self) -> Vec<TrayCommand> {
