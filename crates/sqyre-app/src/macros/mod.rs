@@ -549,6 +549,11 @@ impl MacroPage {
         self.screen_picker.arm_for(core, form, path);
     }
 
+    /// The action whose form shows: `default`, when a type's default does.
+    pub(crate) fn form_on_show<'a>(&'a self, default: Option<&'a Action>) -> Option<&'a Action> {
+        self.actions.form_on_show(default)
+    }
+
     /// Pick an area on the desktop for Screen Cap, which is at `path`.
     pub(crate) fn pick_shot_area(&mut self, core: &Core, path: &Path) {
         self.screen_picker.arm_for_shot(core, path);

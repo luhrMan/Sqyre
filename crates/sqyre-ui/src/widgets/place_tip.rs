@@ -1,8 +1,13 @@
-//! The picture a tooltip shows of a point or search area: its saved
-//! example image, or the screen close up around it, as its form draws it
+//! The picture a tooltip shows of a point, search area or mouse path: its
+//! saved example image, the screen close up around it, or its line, as its
+//! form draws it
 //! (`data-editor-forms.md`, Previews of places).
 
-use sqyre_domain::{kind, AreaTarget, CellSelection, CoordRef, PointTarget, ProgramEntityKind};
+use std::sync::Arc;
+
+use sqyre_domain::{
+    kind, AreaTarget, CellSelection, CoordRef, PathStep, PointTarget, ProgramEntityKind,
+};
 
 use super::coord::{
     close_up, look_at, marker_shows, paint_area, paint_close_up, paint_dot, paint_point, size_of,
@@ -10,17 +15,20 @@ use super::coord::{
 };
 use super::drawn::Points;
 use super::image_view::{allocate_fitted, paint_hover_texture, saved_image_row, ImageKind};
+use super::path_picture::{paint_path, show_path};
 use crate::intent::Intent;
 use crate::view::{FrameCx, Rest};
 
-/// A place on a monitor, for the picture in the tooltip of what names it
-/// and its outline on the desktop.
+/// A place on a monitor, or a way over it, for the picture in the tooltip of
+/// what names it and its outline on the desktop.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlaceRef {
     Point(CoordRef<kind::Point>),
     Area(CoordRef<kind::SearchArea>),
     /// A point that is not saved, in the pixels of its monitor now.
     Spot(PointGeometry),
+    /// It has a drawing, but is nowhere by itself.
+    Path(CoordRef<kind::MousePath>),
 }
 
 impl PlaceRef {
@@ -30,8 +38,8 @@ impl PlaceRef {
         match kind {
             ProgramEntityKind::Point => Some(Self::Point(CoordRef::parse(wire))),
             ProgramEntityKind::SearchArea => Some(Self::Area(CoordRef::parse(wire))),
+            ProgramEntityKind::MousePath => Some(Self::Path(CoordRef::parse(wire))),
             ProgramEntityKind::Item
-            | ProgramEntityKind::MousePath
             | ProgramEntityKind::Mask
             | ProgramEntityKind::Atlas
             | ProgramEntityKind::OverlayButton => None,
@@ -39,7 +47,7 @@ impl PlaceRef {
     }
 
     /// Where it was recorded; `None` for a variable, or a place that is
-    /// not known or has an expression for a coordinate.
+    /// not known or has an expression for a coordinate, and for a path.
     fn recorded(&self, cx: &FrameCx) -> Option<Recorded> {
         match self {
             Self::Point(CoordRef::Entity(PointTarget::Cell { area, cells })) => {
@@ -51,6 +59,7 @@ impl PlaceRef {
             }
             Self::Point(point) => Some(cx.point_geometry(point)?.into()),
             Self::Spot(spot) => Some((*spot).into()),
+            Self::Path(_) => None,
             Self::Area(area) => {
                 let geometry = cx.area_geometry(area)?;
                 let cells = match area {
@@ -68,6 +77,14 @@ impl PlaceRef {
                 })
             }
         }
+    }
+}
+
+/// The steps of `place`, when it is a mouse path that has some.
+fn steps_of(cx: &FrameCx, place: &PlaceRef) -> Option<Arc<[PathStep]>> {
+    match place {
+        PlaceRef::Path(path) => cx.path_steps(path),
+        PlaceRef::Point(_) | PlaceRef::Area(_) | PlaceRef::Spot(_) => None,
     }
 }
 
@@ -182,19 +199,33 @@ impl Pictured {
     }
 }
 
-/// The small picture a row of a point or search area leads with: its whole
-/// monitor, and the place marked on it (`lists.md`).
-pub(crate) struct PlaceIcon(Recorded);
+/// The small picture a row of a point, search area or mouse path leads with:
+/// its whole monitor, and the place marked on it, or the path's line
+/// (`lists.md`).
+pub(crate) struct PlaceIcon(Drawn);
+
+enum Drawn {
+    Recorded(Recorded),
+    Path(Arc<[PathStep]>),
+}
 
 impl PlaceIcon {
-    /// The icon of `place`, when it has a recorded place.
+    /// The icon of `place`, when it has a recorded place or steps.
     pub(crate) fn of(cx: &FrameCx, place: &PlaceRef) -> Option<Self> {
-        place.recorded(cx).map(Self)
+        let path = steps_of(cx, place).map(Drawn::Path);
+        let drawn = path.or_else(|| place.recorded(cx).map(Drawn::Recorded));
+        drawn.map(Self)
     }
 
     /// Paint it fitted into `rect`.
     pub(crate) fn paint(&self, ui: &egui::Ui, rest: &mut Rest<'_>, rect: egui::Rect) {
-        let Recorded { on, mark } = &self.0;
+        let Recorded { on, mark } = match &self.0 {
+            Drawn::Recorded(recorded) => recorded,
+            Drawn::Path(steps) => {
+                paint_path(ui.painter(), rest.theme, rect, steps);
+                return;
+            }
+        };
         let (width, height) = on.monitor_size;
         let whole = (0, 0, width as i32, height as i32);
         let (map, painter, _) =
@@ -219,8 +250,14 @@ impl PlaceIcon {
     }
 }
 
-/// The places a tooltip pictures: those with a recorded place.
-pub(crate) struct PlacePictures(Vec<Pictured>);
+/// One picture of a tooltip.
+enum PlacePicture {
+    Place(Pictured),
+    Path(Arc<[PathStep]>),
+}
+
+/// The places a tooltip pictures: those with a recorded place, or steps.
+pub(crate) struct PlacePictures(Vec<PlacePicture>);
 
 impl PlacePictures {
     /// Those of `places`. A monitor there is no look at yet is asked for,
@@ -228,7 +265,14 @@ impl PlacePictures {
     pub(crate) fn of(ctx: &egui::Context, rest: &mut Rest<'_>, places: &[PlaceRef]) -> Self {
         let cx = rest.cx;
         let mut pictures = Vec::new();
-        for recorded in places.iter().filter_map(|place| place.recorded(cx)) {
+        for place in places {
+            if let Some(steps) = steps_of(cx, place) {
+                pictures.push(PlacePicture::Path(steps));
+                continue;
+            }
+            let Some(recorded) = place.recorded(cx) else {
+                continue;
+            };
             let image = match &recorded.mark {
                 Mark::Area {
                     image: Some(bytes), ..
@@ -244,7 +288,7 @@ impl PlacePictures {
             if pictured.whole_image().is_none() {
                 pictured.look = look_at(rest, monitor);
             }
-            pictures.push(pictured);
+            pictures.push(PlacePicture::Place(pictured));
         }
         Self(pictures)
     }
@@ -269,7 +313,10 @@ impl PlacePictures {
 
     fn show_each(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, max: egui::Vec2, worded: bool) {
         for pictured in &self.0 {
-            pictured.show(ui, rest, max, worded);
+            match pictured {
+                PlacePicture::Place(place) => place.show(ui, rest, max, worded),
+                PlacePicture::Path(steps) => show_path(ui, rest.theme, steps, max, worded),
+            }
         }
     }
 }

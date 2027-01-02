@@ -27,6 +27,7 @@ pub(crate) mod multiline;
 pub(crate) mod names;
 pub mod num_entry;
 pub mod palette;
+pub(crate) mod path_picture;
 pub mod pill;
 pub(crate) mod place_tip;
 pub(crate) mod problem_mark;

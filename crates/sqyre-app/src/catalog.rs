@@ -436,6 +436,11 @@ pub fn build_coord_geometries(
 
     let mut geometries = sqyre_ui::CoordGeometries::new();
     for (_program_id, program_name, program) in library.programs().entries() {
+        for (name, path) in program.mouse_paths.iter() {
+            if let Ok(steps) = &path.track {
+                geometries.insert_path(program_name, name, steps.clone());
+            }
+        }
         let mut area_names: Vec<(NameKey, &EntityName<kind::SearchArea>)> = Vec::new();
         let mut point_names: Vec<(NameKey, &EntityName<kind::Point>)> = Vec::new();
         for coordinates in program.coordinates.values() {

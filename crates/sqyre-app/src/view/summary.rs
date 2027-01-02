@@ -367,6 +367,7 @@ fn field_summary_params(
             let place = match other {
                 FieldRef::Point(point) => Some(PlaceRef::Point(point.clone())),
                 FieldRef::Area(area) => Some(PlaceRef::Area(area.clone())),
+                FieldRef::Path(path) => Some(PlaceRef::Path(path.clone())),
                 _ => None,
             };
             if let Some(param) = params.last_mut() {

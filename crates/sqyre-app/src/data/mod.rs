@@ -14,7 +14,9 @@ mod page_view;
 pub(crate) mod tools;
 mod window_picker;
 
-use sqyre_domain::{kind, Coordinates, EntityId, EntityName, Resolution};
+use std::sync::Arc;
+
+use sqyre_domain::{kind, Coordinates, EntityId, EntityName, MousePath, PathStep, Resolution};
 use sqyre_persist::{Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
@@ -769,6 +771,22 @@ impl DataPage {
             // saved process icon's gate included).
             self.images.invalidate();
             self.open_form(core, self.wanted());
+        }
+    }
+
+    /// Save `steps` as those of the mouse path `id`. Its form, when it shows,
+    /// follows.
+    pub(crate) fn set_path(
+        &mut self,
+        core: &mut Core,
+        id: EntityId<kind::MousePath>,
+        steps: Arc<[PathStep]>,
+    ) {
+        let library = core.library.handle.library();
+        let target = library.target(id);
+        if let Some(mut draft) = target.and_then(|target| library.draft::<MousePath>(target)) {
+            draft.value.track = Ok(steps);
+            core.commit(vec![Op::update(draft)], &self.scope());
         }
     }
 

@@ -99,3 +99,26 @@ fn a_cancel_drops_the_recording() {
     assert!(!rec.is_armed());
     assert_eq!(rec.events().len(), 1, "a disarm keeps the events");
 }
+
+#[test]
+fn raw_motion_is_kept_with_the_position_reported_by_then() {
+    let r = Recording::new();
+    r.set_pointer_source(Arc::new(|| Some((40, 50))));
+    r.nudged(1, 0);
+    assert!(r.events().is_empty(), "nothing records");
+    r.arm();
+    r.nudged(3, 0);
+    r.nudged(0, -2);
+    r.nudged(1, 0);
+    let events = r.events();
+    let mut sum = (0, 0);
+    for event in &events[1..] {
+        let RecordEvent::Nudge { dx, dy, .. } = event else {
+            panic!("expected raw motion, got {event:?}");
+        };
+        sum = (sum.0 + dx, sum.1 + dy);
+    }
+    assert!(matches!(events[0], RecordEvent::Move { x: 40, y: 50, .. }));
+    assert_eq!(sum, (4, -2));
+    assert_eq!(r.status().map(|status| status.events), Some(1));
+}

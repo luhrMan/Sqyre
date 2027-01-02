@@ -66,7 +66,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Mouse paths
 
-- A mouse path's form has its name and how many steps its file holds, or why the file gave none.
+- A mouse path's form has its name, how many steps its file holds and how long they take, and its line drawn to fit, a dot where it starts and a ring where it ends; or why the file gave none. **Record path** records it, or records it anew ([recording-input.md](recording-input.md)), and saves it at once.
+- Whatever names a mouse path, a field, an option, a row or an action, pictures its line the same way in its tooltip. By itself a path is nowhere on the desktop, so none is outlined there.
 
 ### Masks
 
@@ -239,6 +240,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - the one where Open's file holds two steps and Gone's is missing → Open's form reads "2 steps" and Gone's says its file is missing
   `Test: crates/sqyre-app/src/data/entities/tests.rs::a_mouse_paths_form_counts_its_steps_or_says_why_it_has_none`
+- the one where a path goes right, then as far down → it is drawn as those two sides, as large as there is room for
+  `Test: crates/sqyre-ui/src/widgets/path_picture.rs::a_path_fills_its_room_and_keeps_its_shape`
 
 ### Masks
 

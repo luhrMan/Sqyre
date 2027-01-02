@@ -21,11 +21,16 @@ pub enum HookEvent {
         pressed: bool,
         at: Option<(i32, i32)>,
     },
-    /// The pointer, in desktop pixels. A backend whose motion is not in
-    /// desktop pixels (Wayland evdev) sends none.
+    /// The pointer, in desktop pixels.
     Move {
         x: i32,
         y: i32,
+    },
+    /// Raw motion in the mouse's own counts, from a backend that does not
+    /// know the pointer (Wayland evdev).
+    Nudge {
+        dx: i32,
+        dy: i32,
     },
 }
 
@@ -149,6 +154,7 @@ impl Router {
                 at,
             } => self.on_button(button, pressed, at),
             HookEvent::Move { x, y } => self.on_move(x, y),
+            HookEvent::Nudge { dx, dy } => self.bridges.recording.nudged(dx, dy),
         }
         Effects::none()
     }

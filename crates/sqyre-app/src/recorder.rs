@@ -3,6 +3,8 @@
 //! mouse path and its start point in the Temporary program), and taps vs
 //! held press/release by the tap threshold, all in the order they happened.
 
+mod motion;
+
 use sqyre_bridges::RecordEvent;
 use sqyre_domain::{
     Action, ActionKind, CoordRef, FollowPath, Millis, PathStep, Press, PressInput, PressState,
@@ -65,9 +67,10 @@ pub fn events_to_actions(
         until: started,
         undecided: None,
     };
-    for ev in without_repeats(events) {
+    for ev in without_repeats(&motion::placed(events)) {
         match ev {
             RecordEvent::Move { x, y, at } => written.moved(Seen { x, y, at }),
+            RecordEvent::Nudge { .. } => {}
             RecordEvent::Button {
                 button,
                 pressed: true,
@@ -93,6 +96,48 @@ pub fn events_to_actions(
     written.end_movement(false);
     written.settle();
     (written.actions, written.places)
+}
+
+/// One movement, whatever was pressed and however long the mouse rested.
+pub(crate) struct WholePath {
+    /// Where it starts.
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) steps: Arc<[PathStep]>,
+}
+
+/// `events` as one movement; `None` when the mouse did not move.
+pub(crate) fn whole_path(events: &[RecordEvent]) -> Option<WholePath> {
+    let seen: Vec<Seen> = motion::placed(events)
+        .iter()
+        .filter_map(|event| match *event {
+            RecordEvent::Move { x, y, at } => Some(Seen { x, y, at }),
+            RecordEvent::Nudge { .. } | RecordEvent::Button { .. } | RecordEvent::Key { .. } => {
+                None
+            }
+        })
+        .collect();
+    let first = seen.first().filter(|_| seen.len() > 1)?;
+    Some(WholePath {
+        x: first.x,
+        y: first.y,
+        steps: steps_through(&seen),
+    })
+}
+
+/// The steps from the first of `seen` to the last.
+fn steps_through(seen: &[Seen]) -> Arc<[PathStep]> {
+    let pairs = seen.windows(2).map(|pair| {
+        // From the start, so that what is cut off a millisecond does not
+        // add up.
+        let ms = |to: &Seen| millis_between(seen[0].at, to.at);
+        PathStep {
+            ms: u32::try_from(ms(&pair[1]) - ms(&pair[0])).unwrap_or(u32::MAX),
+            dx: pair[1].x - pair[0].x,
+            dy: pair[1].y - pair[0].y,
+        }
+    });
+    pairs.collect()
 }
 
 /// Where the mouse was seen, and when.
@@ -151,7 +196,8 @@ impl Written {
 
     /// A press or release, or the end, follows the movement: write it, a
     /// path for each part between two pauses. One that stays nearer than the
-    /// move distance is none, except that a click is where it was.
+    /// move distance is none, except that a click is where it was; a part
+    /// that does stays with the one before it, its pause included.
     fn end_movement(&mut self, at_click: bool) {
         let movement = std::mem::take(&mut self.movement);
         let Some(last) = movement.last() else {
@@ -167,9 +213,23 @@ impl Written {
         }
         self.settle();
         let wait = self.thresholds.wait_ms;
+        let goes_far = |part: &[Seen]| {
+            part.first().is_some_and(|from| {
+                let far = |to: &Seen| (to.x - from.x).abs() >= min || (to.y - from.y).abs() >= min;
+                part.iter().any(far)
+            })
+        };
+        let (mut begun, mut end) = (0, 0);
         for part in movement.chunk_by(|a, b| millis_between(a.at, b.at) < wait) {
-            self.follow(part);
+            // From where the mouse rested, so that a leap is far too.
+            let rested = end.max(1) - 1;
+            if goes_far(&movement[begun..end]) && goes_far(&movement[rested..end + part.len()]) {
+                self.follow(&movement[begun..end]);
+                begun = end;
+            }
+            end += part.len();
         }
+        self.follow(&movement[begun..]);
     }
 
     /// Write the movement through `seen`: a Follow Path that starts at the
@@ -190,21 +250,11 @@ impl Written {
             move_.smooth = true;
             (ActionKind::Move(move_), None)
         } else {
-            let steps = seen.windows(2).map(|pair| {
-                // From the start, so that what is cut off a millisecond
-                // does not add up.
-                let ms = |seen: &Seen| millis_between(first.at, seen.at);
-                PathStep {
-                    ms: u32::try_from(ms(&pair[1]) - ms(&pair[0])).unwrap_or(u32::MAX),
-                    dx: pair[1].x - pair[0].x,
-                    dy: pair[1].y - pair[0].y,
-                }
-            });
             let follow = FollowPath {
                 path: CoordRef::parse(&wire_name(&name)),
                 start: point,
             };
-            (ActionKind::FollowPath(follow), Some(steps.collect()))
+            (ActionKind::FollowPath(follow), Some(steps_through(seen)))
         };
         self.places.push(TempPlace {
             name,
@@ -258,19 +308,25 @@ fn without_repeats(events: &[RecordEvent]) -> Vec<RecordEvent> {
             down.remove(key);
             true
         }
-        RecordEvent::Move { .. } | RecordEvent::Button { .. } => true,
+        RecordEvent::Move { .. } | RecordEvent::Nudge { .. } | RecordEvent::Button { .. } => true,
     });
     kept.cloned().collect()
 }
 
-/// How often the system reported where the mouse was, for the log: a path
-/// is no finer than this.
+/// How often it is known where the mouse was, for the log: a path is no
+/// finer than this. Of those, `reported` came from the system, and the rest
+/// from raw motion.
 pub(crate) fn sampling(events: &[RecordEvent]) -> String {
+    let is_report = |event: &&RecordEvent| matches!(event, RecordEvent::Move { .. });
+    let reported = events.iter().filter(is_report).count();
+    let events = motion::placed(events);
     let times: Vec<Instant> = events
         .iter()
         .filter_map(|event| match event {
             RecordEvent::Move { at, .. } => Some(*at),
-            RecordEvent::Button { .. } | RecordEvent::Key { .. } => None,
+            RecordEvent::Nudge { .. } | RecordEvent::Button { .. } | RecordEvent::Key { .. } => {
+                None
+            }
         })
         .collect();
     let mut gaps: Vec<u128> = times
@@ -283,7 +339,7 @@ pub(crate) fn sampling(events: &[RecordEvent]) -> String {
         gap.map_or("-".into(), |us| format!("{:.1}", *us as f64 / 1000.0))
     };
     format!(
-        "positions={} gap_ms_p10={} gap_ms_p50={} gap_ms_p90={}",
+        "reported={reported} positions={} gap_ms_p10={} gap_ms_p50={} gap_ms_p90={}",
         times.len(),
         at(10),
         at(50),
@@ -539,21 +595,39 @@ mod tests {
 
     #[test]
     fn a_pause_in_a_movement_is_a_wait_between_two_paths() {
-        // The second is shorter than the move distance, but the movement it
-        // is the end of is not.
+        assert_eq!(
+            recorded(&[
+                (0, Moved(10, 10)),
+                (10, Moved(40, 10)),
+                (110, Moved(50, 10)),
+                (120, Moved(60, 10)),
+            ]),
+            [
+                Step::Path(vec![(0, 10, 10), (10, 40, 10)]),
+                Step::Wait(100),
+                Step::Path(vec![(0, 50, 10), (10, 60, 10)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_slow_end_of_a_movement_stays_in_its_path() {
         assert_eq!(
             recorded(&[
                 (0, Moved(10, 10)),
                 (10, Moved(40, 10)),
                 (110, Moved(41, 10)),
-                (120, Moved(42, 10)),
-                (130, Button(true, 42, 10)),
-                (140, Button(false, 42, 10)),
+                (230, Moved(42, 10)),
+                (240, Button(true, 42, 10)),
+                (250, Button(false, 42, 10)),
             ]),
             [
-                Step::Path(vec![(0, 10, 10), (10, 40, 10)]),
-                Step::Wait(100),
-                Step::Path(vec![(0, 41, 10), (10, 42, 10)]),
+                Step::Path(vec![
+                    (0, 10, 10),
+                    (10, 40, 10),
+                    (100, 41, 10),
+                    (120, 42, 10)
+                ]),
                 Step::Press(LEFT, Tap),
             ]
         );
@@ -569,11 +643,11 @@ mod tests {
         };
         assert_eq!(
             sampling(&[seen(0), seen(8), seen(16), seen(66)]),
-            "positions=4 gap_ms_p10=8.0 gap_ms_p50=8.0 gap_ms_p90=8.0"
+            "reported=4 positions=4 gap_ms_p10=8.0 gap_ms_p50=8.0 gap_ms_p90=8.0"
         );
         assert_eq!(
             sampling(&[]),
-            "positions=0 gap_ms_p10=- gap_ms_p50=- gap_ms_p90=-"
+            "reported=0 positions=0 gap_ms_p10=- gap_ms_p50=- gap_ms_p90=-"
         );
     }
 

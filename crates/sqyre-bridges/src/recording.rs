@@ -5,7 +5,13 @@ use sqyre_domain::{Key, MouseButton};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+use crate::PointerSource;
+
+/// Raw motion closer together than this is kept as one: a mouse reports up to
+/// eight times in a millisecond, and each axis apart.
+const NUDGE_SPAN: Duration = Duration::from_millis(4);
 
 /// One input sample, in desktop pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,6 +19,13 @@ pub enum RecordEvent {
     Move {
         x: i32,
         y: i32,
+        at: Instant,
+    },
+    /// The mouse's raw motion, in counts of its own, where the system
+    /// reports its position only now and then (Wayland).
+    Nudge {
+        dx: i32,
+        dy: i32,
         at: Instant,
     },
     Button {
@@ -56,6 +69,8 @@ struct Shared {
     state: Mutex<State>,
     /// Lock-free, so a hook skips pointer motion while nothing records.
     wants_moves: AtomicBool,
+    /// Where the pointer is, as last reported, for raw motion.
+    pointer_source: Mutex<Option<PointerSource>>,
 }
 
 /// The shared recording between the hook thread and the recorder UI.
@@ -67,6 +82,7 @@ impl Default for Recording {
         Self(Arc::new(Shared {
             state: Mutex::new(State::default()),
             wants_moves: AtomicBool::new(false),
+            pointer_source: Mutex::new(None),
         }))
     }
 }
@@ -119,7 +135,11 @@ impl Recording {
         let g = self.0.state.lock();
         g.armed.then_some(RecordingStatus {
             pointer: g.pointer,
-            events: g.events.len(),
+            events: g
+                .events
+                .iter()
+                .filter(|event| !matches!(event, RecordEvent::Nudge { .. }))
+                .count(),
         })
     }
 
@@ -146,6 +166,41 @@ impl Recording {
             y,
             at: Instant::now(),
         });
+    }
+
+    pub fn set_pointer_source(&self, source: PointerSource) {
+        *self.0.pointer_source.lock() = Some(source);
+    }
+
+    /// Raw motion, and the position the system has reported by now.
+    pub fn nudged(&self, dx: i32, dy: i32) {
+        if !self.wants_moves() {
+            return;
+        }
+        // Read before the state's lock: the source may take others.
+        let source = self.0.pointer_source.lock().clone();
+        let reported = source.and_then(|read| read());
+        if let Some((x, y)) = reported.filter(|at| *at != self.0.state.lock().pointer) {
+            self.pointer_at(x, y);
+        }
+        let now = Instant::now();
+        let mut g = self.0.state.lock();
+        if !g.armed {
+            return;
+        }
+        match g.events.last_mut() {
+            Some(RecordEvent::Nudge { dx: x, dy: y, at }) if now - *at < NUDGE_SPAN => {
+                *x += dx;
+                *y += dy;
+            }
+            Some(
+                RecordEvent::Nudge { .. }
+                | RecordEvent::Move { .. }
+                | RecordEvent::Button { .. }
+                | RecordEvent::Key { .. },
+            )
+            | None => g.events.push(RecordEvent::Nudge { dx, dy, at: now }),
+        }
     }
 
     /// Where the pointer is, without recording a move (a click's spot).

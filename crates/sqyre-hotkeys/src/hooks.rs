@@ -102,7 +102,8 @@ pub(crate) fn start_tap(tap: HookTap) -> Result<TapHandle, TapError> {
         .name("sqyre-hotkeys-tap".into())
         .spawn(move || {
             let mut on_event = |event: HookEvent| {
-                if matches!(event, HookEvent::Move { .. }) && !(tap.wants_moves)() {
+                let moves = matches!(event, HookEvent::Move { .. } | HookEvent::Nudge { .. });
+                if moves && !(tap.wants_moves)() {
                     return;
                 }
                 (tap.on_event)(event);

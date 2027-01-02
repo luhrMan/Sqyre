@@ -1013,7 +1013,7 @@ fn a_mouse_paths_form_counts_its_steps_or_says_why_it_has_none() {
         dy: 1,
     };
     let tracks = [
-        ("Open", Ok([step, step].into()), "2 steps"),
+        ("Open", Ok([step, step].into()), "2 steps, 0.0 s"),
         (
             "Gone",
             Err(TrackError::Missing),

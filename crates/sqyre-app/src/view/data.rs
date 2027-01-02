@@ -1096,7 +1096,8 @@ impl<E: View> View for PlaceFormView<'_, E> {
     }
 }
 
-/// Right, Mouse Paths tab: the path's name row and what its file holds.
+/// Right, Mouse Paths tab: the path's name row, its drawing and the button
+/// that records it.
 pub struct MousePathFormView<'a> {
     pub name: NameRowView<'a>,
     pub track: &'a Track,
@@ -1106,8 +1107,17 @@ impl View for MousePathFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
         match self.track {
-            Ok(steps) => cx.text(&format!("{} steps", steps.len())),
+            Ok(steps) if steps.is_empty() => cx.text("Nothing is recorded yet"),
+            Ok(steps) => {
+                cx.text(&sqyre_ui::path_words(steps));
+                sqyre_ui::path_canvas(cx, steps, "Mouse path");
+            }
             Err(why) => cx.text(&why.to_string()),
+        }
+        let tip = "Move the mouse, then press Esc";
+        if cx.record_button("Record path", true, tip) {
+            let path = self.name.path.child(Segment::Field("record-path"));
+            cx.intent(Intent::Edited(path));
         }
     }
 }

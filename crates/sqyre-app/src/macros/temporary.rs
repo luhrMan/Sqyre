@@ -10,8 +10,8 @@ use std::collections::HashSet;
 
 use sqyre_domain::{
     case_folded, kind, Coordinates, Entities, EntityChange, EntityName, EntityTarget, Kind,
-    MonitorSlot, NameKey, Point, ProgramEntityKind, RefHolder, Resolution, ScalarValue, SearchArea,
-    PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
+    MonitorSlot, MousePath, NameKey, Point, ProgramEntityKind, RefHolder, Resolution, ScalarValue,
+    SearchArea, PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
 };
 use sqyre_persist::{InProgram, Library, OfProgram, Op, Settings, Target};
 use sqyre_ports::{DesktopRect, Monitor};
@@ -82,6 +82,24 @@ pub(super) fn create_point(core: &mut Core, x: i32, y: i32) -> Option<String> {
     let at = place(&core.library, &monitors, &name)?;
     let op = Op::create(at, monitor_point(&monitors, x, y));
     commit(core, op, &name)
+}
+
+/// Create the Temporary program's next `RecNNN` mouse path and the point it
+/// starts at, returning their wire reference.
+pub(crate) fn create_path(core: &mut Core, recorded: recorder::WholePath) -> Option<String> {
+    let name = recorder::next_name(&recorded_names(core.library.handle.library()));
+    let monitors = core.platform.adapters.monitors.monitors();
+    let recorder::WholePath { x, y, steps } = recorded;
+    let start = Op::create(
+        place(&core.library, &monitors, &name)?,
+        monitor_point(&monitors, x, y),
+    );
+    let path = Op::create(
+        path_place(&core.library, &name)?,
+        MousePath { track: Ok(steps) },
+    );
+    core.commit(vec![start, path], &Path::root())
+        .then(|| wire_name(&name))
 }
 
 /// Create the Temporary program's next `RecNNN` search area

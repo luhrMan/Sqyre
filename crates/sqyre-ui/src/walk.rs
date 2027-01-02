@@ -1468,8 +1468,9 @@ fn recorded_key(
 }
 
 /// The picker of a point, search area or mouse path, which has the macro's
-/// variables too. The `+` of one that is a place picks a new one on the screen. Its value is `led` by the
-/// icon of the program it is in. Returns whether one was picked.
+/// variables too, and a button that picks a new place on the screen or
+/// records a new path. Its value is `led` by the icon of the program it is
+/// in. Returns whether one was picked.
 fn coord_edit<K: CoordEntity>(
     cx: &mut ShowCx<'_>,
     label: &str,
@@ -1478,18 +1479,29 @@ fn coord_edit<K: CoordEntity>(
 ) -> bool {
     let options = cx.ref_options(EntityKind::Of(K::ENTITY));
     let variables = widgets::variable_options(&cx.reference_variable_names());
-    let pick = format!("Pick {label} on screen");
     let text = value.to_wire();
     let place = crate::PlaceRef::parse(K::ENTITY, &text);
-    let add = place
-        .is_some()
-        .then(|| widgets::AddOption::fixed(widgets::AddBy::New, pick, pick_on_screen(cx)));
+    let add = place.as_ref().map(|place| match place {
+        crate::PlaceRef::Path(_) => {
+            let record = Intent::Edited(cx.child_path(Segment::Field("record-path")));
+            widgets::AddOption::fixed(widgets::AddBy::Record, format!("Record {label}"), record)
+        }
+        crate::PlaceRef::Point(_) | crate::PlaceRef::Area(_) | crate::PlaceRef::Spot(_) => {
+            let pick = format!("Pick {label} on screen");
+            widgets::AddOption::fixed(widgets::AddBy::New, pick, pick_on_screen(cx))
+        }
+    });
     let program = value.program().filter(|_| led);
     let (ui, mut rest) = cx.split();
     // With its cells, or not among the options.
     let option = match &place {
         Some(crate::PlaceRef::Area(CoordRef::Entity(target))) => Some(target.area.write()),
-        Some(crate::PlaceRef::Area(_) | crate::PlaceRef::Point(_) | crate::PlaceRef::Spot(_))
+        Some(
+            crate::PlaceRef::Area(_)
+            | crate::PlaceRef::Point(_)
+            | crate::PlaceRef::Spot(_)
+            | crate::PlaceRef::Path(_),
+        )
         | None => None,
     };
     let current = widgets::Value {

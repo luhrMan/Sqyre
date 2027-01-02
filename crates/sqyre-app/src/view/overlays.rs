@@ -888,6 +888,9 @@ pub struct ShellOverlaysView<'a> {
     pub chooser_rows: Option<&'a [ChooserRow]>,
     /// The key recorder's prompt (`recording-input.md`), while open.
     pub key_record: Option<KeyRecordView>,
+    /// What is recorded so far for a form that is not in the Macros page,
+    /// whose middle shows its own.
+    pub recording_events: Option<usize>,
     /// What a finished recording asks before it is added.
     pub recorded: Option<(&'a str, &'a mut Review)>,
     /// The Logs window, and whether it stays open (its close button
@@ -1046,6 +1049,9 @@ impl View for ShellOverlaysView<'_> {
                     cx.intent(Intent::Edited(path));
                 }
             });
+        }
+        if let Some(events) = self.recording_events {
+            crate::view::macros::show_recording(cx, events);
         }
         if let Some((message, review)) = &mut self.recorded {
             // Esc ended the recording, so it must not drop it too.
