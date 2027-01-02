@@ -1,14 +1,12 @@
 //! The Settings page: its sections, the panic key row and permissions.
 
-use std::iter::once;
-
 use sqyre_domain::{
     Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, NewValues, OwnSort, Visit,
 };
 use sqyre_ports::OptionalPart;
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
-    ProblemMark, RefOption, Room, Segment, ShowCx, SideView, StripPicture, View,
+    ProblemMark, Room, Segment, ShowCx, SideView, StripPicture, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -160,22 +158,6 @@ impl SettingsSection {
         }
     }
 
-    /// The names of everything a search can find: the sections, their
-    /// settings and parts, and the types with a default.
-    pub(crate) fn names() -> impl Iterator<Item = &'static str> {
-        fn of(spec: &'static FieldSpec) -> Vec<&'static str> {
-            let inner = spec.kind.inner().unwrap_or(&[]).iter();
-            once(spec.label).chain(inner.flat_map(of)).collect()
-        }
-        let all = Self::ALL.iter().flat_map(|section| {
-            let parts = section.parts().iter();
-            let parts = parts.filter_map(|words| words.first().copied());
-            let settings = section.specs().iter().flat_map(of);
-            once(section.label()).chain(settings).chain(parts)
-        });
-        all.chain(type_labels())
-    }
-
     /// Whether a search for `query` finds the section, or anything in it.
     pub(crate) fn is_found(self, query: &str) -> bool {
         name_matches(query, self.label())
@@ -299,8 +281,6 @@ impl SectionSearch<'_> {
 /// 2026-12-14). Hand-written (not derived) so the same settings
 /// group can be borrowed basic-then-advanced in one show.
 pub struct SettingsPageView<'a> {
-    /// What there is to find, for the search to suggest.
-    pub names: &'a [String],
     /// Sections the current search shows.
     pub sections: &'a [SettingsSection],
     pub selected: SettingsSection,
@@ -328,7 +308,6 @@ impl View for SettingsPageView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let selected = self.selected;
         let mut sections_view = SettingsSectionsView {
-            names: self.names,
             sections: self.sections,
             selected,
             query: self.query,
@@ -407,7 +386,6 @@ impl View for SettingsPageView<'_> {
 /// Left: the sections' icons, and the list of them by name under the
 /// settings search in the submenu of the magnifier.
 pub struct SettingsSectionsView<'a> {
-    pub names: &'a [String],
     pub sections: &'a [SettingsSection],
     pub selected: SettingsSection,
     pub query: &'a mut String,
@@ -427,8 +405,7 @@ impl View for SettingsSectionsView<'_> {
 impl SettingsSectionsView<'_> {
     /// The sections under the settings search.
     fn show_list(&mut self, cx: &mut ShowCx<'_>) {
-        let names = RefOption::named(self.names);
-        cx.search_row("settings", &names, None, self.query, self.sort);
+        cx.search_row("settings", None, self.query, self.sort);
         if self.sections.is_empty() {
             cx.empty_list(self.query, "No settings");
             return;

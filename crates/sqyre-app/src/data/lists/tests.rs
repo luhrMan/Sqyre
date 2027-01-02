@@ -9,9 +9,8 @@ use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_atlas_game, commit_bound_program, commit_item, commit_program,
-    commit_variant, data_view, edit_action, edit_data, fixture_app, form_action, macros_view,
-    open_data_editor, problems_at, program_named, refuse_saves, saved_settings, search_palette,
-    select_program, settings_view,
+    commit_variant, data_view, edit_action, edit_data, fixture_app, form_action, open_data_editor,
+    problems_at, program_named, refuse_saves, saved_settings, search_palette, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -819,29 +818,6 @@ fn palette_and_ref_options_carry_the_saved_program_icon() {
         row.icon_only,
         "the palette's program jump is that icon alone"
     );
-    select_program(&mut app, game);
-    app.data.tab = DataTab::Items;
-    app.refresh_derived();
-    let bag = app
-        .data
-        .lists
-        .open
-        .entity_suggestions
-        .iter()
-        .find(|option| option.wire == "Bag")
-        .expect("Bag's search suggestion");
-    assert_eq!(
-        bag.saved_icon.as_deref(),
-        Some(&b"icon-bytes"[..]),
-        "the item suggestion carries its program's icon"
-    );
-    assert_eq!(bag.images.len(), 1);
-    assert_eq!(
-        bag.images[0].as_ref(),
-        &b"icon-bytes"[..],
-        "the item suggestion's images are that icon too"
-    );
-    assert!(bag.icon_only, "the item suggestion is that icon alone");
 }
 
 #[test]
@@ -896,8 +872,6 @@ fn the_temporary_program_is_not_listed() {
             ),
             "searching for {query:?}"
         );
-        let suggested = &app.data.lists.open.program_names;
-        assert!(!suggested.iter().any(|name| name == "temporary"));
     }
 }
 
@@ -1022,60 +996,6 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
     harness.type_into_text_box("Search points", "nothing like it");
     harness.run_steps(3);
     assert!(on_game(&mut harness), "also when the point's row is hidden");
-}
-
-/// What each page's search suggests comes from its whole list, however it
-/// is filtered (`lists.md`).
-#[test]
-fn each_search_suggests_the_names_of_its_whole_list() {
-    use sqyre_ports::ActionLogger as _;
-    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    let (game, ..) = commit_atlas_game(&mut app);
-    select_program(&mut app, game);
-    app.apply(vec![Intent::Select(DataTab::Points.path())]);
-
-    let list = macros_view(&mut app).list;
-    *list.query = "zzz".into();
-    app.macros.rebuild_list(&app.core.library);
-    assert_eq!(macros_view(&mut app).list.names, ["Farm"]);
-
-    let page = data_view(&mut app);
-    *page.lists.programs.query = "zzz".into();
-    *page.lists.query = "zzz".into();
-    app.data.rebuild_programs(&app.core);
-    app.data.rebuild_entities(&app.core);
-    let page = data_view(&mut app);
-    let program_names: Vec<_> = page
-        .lists
-        .programs
-        .suggestions
-        .iter()
-        .map(|option| option.label.as_str())
-        .collect();
-    assert_eq!(program_names, ["Game", "General"]);
-    assert!(page.lists.entities.is_empty(), "filtered out");
-    let entity_names: Vec<_> = page
-        .lists
-        .suggestions
-        .iter()
-        .map(|option| option.label.as_str())
-        .collect();
-    assert_eq!(entity_names, ["Close"]);
-
-    let settings = settings_view(&mut app).names;
-    for name in ["Appearance", "Panic key", "Image Search", "Density"] {
-        assert!(settings.iter().any(|held| held == name), "{name}");
-    }
-
-    for _ in 0..2 {
-        let entry = sqyre_ports::LogEntry::Text("Found it".into());
-        app.core.platform.shared.log.log(action_id, entry);
-    }
-    app.logs.open(action_id);
-    app.logs.sync(&app.core);
-    *app.logs.view().expect("open").1.query = "zzz".into();
-    app.logs.sync(&app.core);
-    assert_eq!(app.logs.view().expect("open").1.names, ["Found it"]);
 }
 
 /// An overlay button's row leads with the button as the overlay paints

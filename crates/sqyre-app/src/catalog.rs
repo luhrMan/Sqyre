@@ -3,7 +3,7 @@
 //! the places the walk's pickers and canvases show. The snapshot is replaced wholesale after
 //! each commit; a running macro keeps the snapshot it launched with.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -204,9 +204,8 @@ pub fn item_shown(
 }
 
 /// An item shown as its icon (`lists.md`).
-pub fn item_icon_option(
-    label: impl Into<String>,
-    wire: impl Into<String>,
+fn item_icon_option(
+    wire: String,
     library: &Library,
     images: &EntityImages,
     icons: &HashMap<NameKey, Arc<[u8]>>,
@@ -214,7 +213,7 @@ pub fn item_icon_option(
     id: EntityId<kind::Item>,
 ) -> RefOption {
     let (icon, shown) = item_shown(library, images, icons, program, id);
-    icon_option(label, wire, icon, shown)
+    icon_option(wire.clone(), wire, icon, shown)
 }
 
 /// A program shown as its icon (`lists.md`). A name with no saved icon
@@ -253,9 +252,7 @@ pub fn build_ref_options(
     let mut paths: Vec<RefOption> = Vec::new();
     let images_at = |at| images.get(&at).cloned().unwrap_or_default();
     let items: Vec<RefOption> = item_refs(library)
-        .map(|(program, id, wire)| {
-            item_icon_option(wire.clone(), wire, library, images, icons, program, id)
-        })
+        .map(|(program, id, wire)| item_icon_option(wire, library, images, icons, program, id))
         .collect();
     for (program_name, program) in library.programs().iter() {
         let icon = || icons.get(program_name.key()).cloned();
@@ -332,15 +329,6 @@ pub fn item_tags(library: &Library) -> Vec<String> {
 /// Every tag a macro of `library` has.
 pub fn macro_tags(library: &Library) -> Vec<String> {
     each_once(library.macro_tags())
-}
-
-/// `names` in their order, each once, for a search to suggest.
-pub(crate) fn suggestions<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
-    let mut seen = HashSet::new();
-    names
-        .filter(|name| seen.insert(NameKey::of(name)))
-        .map(str::to_string)
-        .collect()
 }
 
 /// `all` in name order, each once (`entities.md`).

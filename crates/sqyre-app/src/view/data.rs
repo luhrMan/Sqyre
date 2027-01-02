@@ -332,8 +332,6 @@ pub struct ProgramListView<'a> {
     pub selected: Option<EntityId<kind::Program>>,
     /// The broken program selected by name, if any.
     pub selected_broken: Option<&'a str>,
-    /// Those names as icon-only suggestions.
-    pub suggestions: &'a [RefOption],
     pub query: &'a mut String,
     pub sort: &'a mut ListSort,
     /// The editor tab showing now.
@@ -368,13 +366,7 @@ impl ProgramListView<'_> {
 
     /// The programs under their search.
     fn show_list(&mut self, cx: &mut ShowCx<'_>) {
-        cx.search_row(
-            "programs",
-            self.suggestions,
-            Some(Command::New),
-            self.query,
-            self.sort,
-        );
+        cx.search_row("programs", Some(Command::New), self.query, self.sort);
         if self.programs.is_empty() {
             cx.empty_list(self.query, "No programs yet");
             return;
@@ -464,8 +456,6 @@ pub struct DataCenterView<'a> {
     pub selected_path: Option<Path>,
     /// The entity row under the pointer.
     pub hovered: &'a mut Option<Path>,
-    /// Those names as the search suggests them.
-    pub suggestions: &'a [RefOption],
     /// The centre list's search row state (entity tabs only).
     pub query: &'a mut String,
     pub sort: &'a mut dyn WireEnum,
@@ -511,7 +501,6 @@ impl View for DataCenterView<'_> {
         }
         cx.search_row(
             self.tab.list_name(),
-            self.suggestions,
             (!self.tab.is_tool()).then_some(Command::New),
             self.query,
             self.sort,

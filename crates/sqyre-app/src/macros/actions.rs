@@ -21,7 +21,6 @@ use sqyre_ui::{Command, Path, Problem, ProblemMark, TreeMove, TreeNode, TreeRow}
 use sqyre_validate::{validate_action, FieldWarning, ValidateError, VariableWarnings};
 
 use super::{error_at, macro_in, saved_problems, warning_at, MacroId};
-use crate::catalog::suggestions;
 use crate::core::{Core, Report};
 use crate::draft_slot::DraftSlot;
 use crate::forms::ACTION_FORM;
@@ -60,8 +59,6 @@ struct Open {
     query: String,
     /// The rows that finds, while there is one.
     found: Option<Vec<TreeRow>>,
-    /// The names of the rows, each once, for the search to suggest.
-    names: Vec<String>,
     /// What is wrong with its actions as saved, listed with `rows`.
     saved: Vec<Problem>,
     /// The action whose row stands for each action that has none, for being
@@ -182,8 +179,6 @@ impl Actions {
         self.open.rows = found
             .map(|macro_| targets::tree_rows(macro_, &core.library))
             .unwrap_or_default();
-        let under_root = self.open.rows.iter().skip(1);
-        self.open.names = suggestions(under_root.map(|row| row.label.as_str()));
         // A search is of one macro's actions.
         if self.open.of != macro_ {
             self.open.of = macro_;
@@ -844,7 +839,6 @@ impl Actions {
         let search = TreeSearchView {
             searched: self.open.found.is_some(),
             query: &mut self.open.query,
-            names: &self.open.names,
         };
         let rows = self.open.found.as_ref().unwrap_or(&self.open.rows);
         (rows, search, selection, form)
