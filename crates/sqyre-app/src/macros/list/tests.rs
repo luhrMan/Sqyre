@@ -344,13 +344,13 @@ fn a_problem_marks_one_row_of_the_macro_list() {
     assert_eq!(marks(&mut harness), [barley.clone(), wheat.clone()]);
 
     // Barley still has its row under Farm, open.
-    click_arrow(&mut harness, "Crops (1)");
+    click_beside(&mut harness, "Crops (1)");
     harness.run_steps(2);
     assert_eq!(marks(&mut harness), [barley, wheat]);
 
     // With both closed, the first has Barley's; Farm, not Fields inside it,
     // has Wheat's.
-    click_arrow(&mut harness, "Farm (2)");
+    click_beside(&mut harness, "Farm (2)");
     harness.run_steps(2);
     let closed = [on("Crops", "Error: too dry"), on("Farm", "Error: too wet")];
     assert_eq!(marks(&mut harness), closed);
@@ -481,7 +481,7 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     let farm = harness.rects_containing("Farm (2)");
     let barley = harness.label_rects("Barley");
     let wheat_header = harness.rects_containing("Wheat (1)");
-    let wheat = harness.rects_containing("Wheat");
+    let wheat = harness.label_rects("Wheat");
     let untagged = harness.rects_containing("Untagged (");
     let solo = harness.label_rects("Solo");
     assert_eq!(farm.len(), 1, "Farm header renders once");
@@ -504,7 +504,7 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     );
     assert!(untagged[0][1] < solo[0][1], "Untagged above its rows");
     assert!(solo[0][1] > wheat[0][1], "Untagged group is trailing");
-    click_arrow(&mut harness, "Farm (2)");
+    click_beside(&mut harness, "Farm (2)");
     harness.run_steps(2);
     assert!(
         harness.rects_containing("Wheat").is_empty(),
@@ -531,11 +531,11 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     harness.run_steps(2);
     crate::test_support::show_left(&mut harness);
     if !harness.has_label("Barley") {
-        click_arrow(&mut harness, "Farm (2)");
+        click_beside(&mut harness, "Farm (2)");
         harness.run_steps(2);
     }
     if !harness.has_label("Wheat") {
-        click_arrow(&mut harness, "Wheat (1)");
+        click_beside(&mut harness, "Wheat (1)");
         harness.run_steps(2);
     }
     let selected_name = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
@@ -721,7 +721,7 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    click_arrow(&mut harness, "Farm (2)");
+    click_beside(&mut harness, "Farm (2)");
     harness.run_steps(2);
     let row = |h: &sqyre_ui::test::Harness<SqyreApp>, name: &str| {
         h.state()
@@ -782,7 +782,7 @@ fn collapsed_groups_are_not_saved() {
     {
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
-        click_arrow(&mut harness, "Farm (2)");
+        click_beside(&mut harness, "Farm (2)");
         harness.run_steps(2);
         assert!(
             harness.rects_containing("Wheat").is_empty(),
@@ -847,7 +847,7 @@ fn an_open_group_has_a_block_behind_all_it_holds() {
     assert!(blocks[1][0] > blocks[0][0], "the inner one stands in");
     assert!(blocks[2][1] > blocks[0][3], "two that follow stand apart");
 
-    click_arrow(&mut harness, "Grain (1)");
+    click_beside(&mut harness, "Grain (1)");
     harness.run_steps(2);
     let blocks = harness.group_blocks();
     let held: Vec<_> = blocks.iter().map(|b| behind(&harness, *b)).collect();
@@ -1230,17 +1230,16 @@ fn a_compact_header_shows_its_icon_and_count_and_keeps_its_name() {
     assert_eq!(width(true, "Longish (1)"), width(false, "Longish (1)"));
 }
 
-/// Press the arrow of the group whose header is called `header`.
-fn click_arrow(harness: &mut sqyre_ui::test::Harness<SqyreApp>, header: &str) {
-    let [left, top, _, bottom] = harness.label_rect(header).expect(header);
-    let half_an_arrow = sqyre_theme::Size::IconMark.points() / 2.0;
-    harness.click_at([left - half_an_arrow - 4.0, (top + bottom) / 2.0]);
+/// Click the row of the group whose header is called `header`, beside it.
+fn click_beside(harness: &mut sqyre_ui::test::Harness<SqyreApp>, header: &str) {
+    let [_, top, right, bottom] = harness.label_rect(header).expect(header);
+    harness.click_at([right + 8.0, (top + bottom) / 2.0]);
 }
 
-/// A group's icon and name switch its hotkeys and leave it open; its arrow
-/// opens and closes it (`lists.md`).
+/// A group's icon and name switch its hotkeys and leave it open; the row
+/// beside them opens and closes it, however long the name (`lists.md`).
 #[test]
-fn a_headers_icon_and_name_switch_its_hotkeys_and_its_arrow_closes_it() {
+fn a_headers_icon_and_name_switch_its_hotkeys_and_its_row_closes_it() {
     let (mut app, dir) = fixture_app();
     let _game = commit_bound_program(&mut app, "Game", "/games/game", "");
     tagged_macro(&mut app, "Bake", &["Game"]);
@@ -1273,10 +1272,79 @@ fn a_headers_icon_and_name_switch_its_hotkeys_and_its_arrow_closes_it() {
     harness.click_label("Game (1)");
     harness.run_steps(2);
     assert_eq!(chosen(&harness), [TagName::new("Longish")], "by its name");
-    click_arrow(&mut harness, "Game (1)");
+    click_beside(&mut harness, "Game (1)");
     harness.run_steps(2);
-    assert!(!harness.has_label("Bake"), "its arrow closes it");
+    assert!(!harness.has_label("Bake"), "its row closes it");
+    click_beside(&mut harness, "Game (1)");
+    harness.run_steps(2);
+    assert!(harness.has_label("Bake"), "and opens it");
     assert_eq!(chosen(&harness), [TagName::new("Longish")]);
+}
+
+/// A group whose name is too long for the panel still has room in its row to
+/// close it (`lists.md`).
+#[test]
+fn a_group_with_a_long_name_closes_by_its_row() {
+    let (mut app, _dir) = fixture_app();
+    let tag = "A tag far too long for the panel that its macros are listed in";
+    tagged_macro(&mut app, "Bake", &[tag]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    click_beside(&mut harness, &format!("{tag} (1)"));
+    harness.run_steps(2);
+    assert!(!harness.has_label("Bake"));
+}
+
+/// The left panel popped out over the middle is the whole list: a click in it
+/// does what it does in an open one and leaves the panel a popout, which stays
+/// for a menu of its own and goes back once the pointer leaves it
+/// (`layout.md`).
+#[test]
+fn the_popped_out_list_is_used_without_opening_the_panel() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Wheat", &["Farm"]);
+    tagged_macro(&mut app, "Barley", &["Farm"]);
+    let wheat = macro_named(&app, "Wheat");
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    // The dimmed middle of an open form does not cover it.
+    crate::test_support::show_right(&mut harness);
+    crate::test_support::hide_left(&mut harness);
+    harness.run_steps(4);
+    let wide = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let [left, _, right, _] = harness.label_rect("Farm (2)").expect("Farm");
+        right - left > 30.0
+    };
+    assert!(!wide(&harness));
+    let [left, top, right, bottom] = harness.label_rect("Farm (2)").expect("Farm");
+    let on_icon = [(left + right) / 2.0, (top + bottom) / 2.0];
+    harness.hover_at(on_icon);
+    harness.run_steps(30);
+    assert!(wide(&harness), "it pops out");
+    harness.audit_shot("left-panel-popout");
+    let click = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, label: &str| {
+        let [left, top, _, bottom] = harness.label_rect(label).expect(label);
+        harness.click_at([left + 20.0, (top + bottom) / 2.0]);
+        harness.run_steps(4);
+    };
+    click(&mut harness, "Wheat");
+    assert_eq!(harness.state().macros.selected(), Some(wheat));
+    click_beside(&mut harness, "Farm (2)");
+    harness.run_steps(4);
+    assert!(!harness.has_label("Wheat"), "its groups close");
+    click_beside(&mut harness, "Farm (2)");
+    harness.run_steps(4);
+    assert!(wide(&harness) && harness.has_label("Wheat"));
+    let [left, top, _, bottom] = harness.label_rect("Barley").expect("Barley");
+    harness.secondary_click_at([left + 20.0, (top + bottom) / 2.0]);
+    harness.run_steps(4);
+    harness.hover_at([600.0, 700.0]);
+    harness.run_steps(4);
+    assert!(wide(&harness) && harness.has_label("Duplicate"), "its menu");
+    harness.click_at([600.0, 700.0]);
+    harness.run_steps(4);
+    assert!(!wide(&harness), "it goes back");
+    assert!(!harness.state().core.settings.value.ui.left_panel_open);
 }
 
 /// The group whose header has the keyboard closes with ← and opens with →

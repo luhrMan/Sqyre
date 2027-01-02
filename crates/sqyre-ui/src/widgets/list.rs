@@ -1099,7 +1099,7 @@ pub enum HotkeyMark {
 
 /// What one grouped-list frame produced: the leaf clicked,
 /// arrowed to or activated, and the groups opened or closed
-/// (closer, double-click, or a click on the header itself).
+/// (a click on the header's row beside its button, or its keys).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GroupedListOutcome<Id> {
     pub selected: Option<Id>,
@@ -1212,8 +1212,8 @@ pub(crate) fn glyph_lead(icon: &ActionIconSpec) -> RowLead<'_> {
 }
 
 /// The grouped list's row painter for the tree shell: group
-/// headers are plain rows whose click toggles (the view's closer
-/// toggles too, reported by the shell); leaves are the one list's
+/// headers are rows that toggle where they are clicked beside their
+/// button; leaves are the one list's
 /// rows — a problem's mark follows the row, a menu leaf
 /// carries its kind's row menu. Outcomes land in cells the shell's
 /// caller reads after the frame.
@@ -1242,8 +1242,12 @@ pub(crate) struct GroupedRows<'a, Id> {
     pub renamed: Rc<Cell<Option<RowRenameEvent>>>,
 }
 
-impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
+impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, Id> {
     pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
+        // Under the row's button and mark, which take their own clicks.
+        if self.rows[index].group && !crate::layout::narrow(ui) {
+            self.sense_toggle(index, ui);
+        }
         let problem = self.rows[index].problem.as_ref();
         let clicked = self.clicked.borrow().clone();
         let toggled = self.toggled.borrow().len();
@@ -1260,6 +1264,25 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
             self.toggled.borrow_mut().truncate(toggled);
         }
         self.mark_intents.borrow_mut().extend(intents);
+    }
+
+    /// Have a click anywhere in the row of the group at `index` open or close
+    /// it (`lists.md`).
+    fn sense_toggle(&self, index: usize, ui: &egui::Ui) {
+        let row = &self.rows[index];
+        let across = crate::layout::container_width(ui);
+        let rect = egui::Rect::from_x_y_ranges(across, ui.max_rect().y_range());
+        let id = self.list_id.with(("toggle", &row.id));
+        // The keyboard has ← and → on the header's button instead.
+        let response = ui
+            .interact(rect, id, egui::Sense::CLICK)
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let does = if row.open { "Close" } else { "Open" };
+        let name = format!("{does} {}", row.label);
+        super::labeled(&response, egui::Role::Button, true, &name);
+        if response.clicked() {
+            self.toggled.borrow_mut().push(row.id.clone());
+        }
     }
 
     /// The header of the group at `index`, one button of its programs'
@@ -1288,7 +1311,13 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         } else {
             let text = if compact { "" } else { row.label.as_str() };
             let lead = Some(RowLead::Textures(icons));
-            cut_row_button(ui, text, false, lead, end)
+            // However long the name, some of the row is left to click.
+            let room = super::elide::room_before(ui, 1);
+            ui.scope(|ui| {
+                ui.set_max_width(room.max(0.0));
+                cut_row_button(ui, text, false, lead, end)
+            })
+            .inner
         };
         super::selected(&response, egui::Role::Button, true, on, &name);
         if on {

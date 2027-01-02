@@ -47,7 +47,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Groups
 
-- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count in a bubble ([layout.md](layout.md)). Its arrow opens and closes the group. The header's icons and name are one button: in the macro list it switches the group's hotkeys ([global-keys.md](../runtime/global-keys.md)), and does nothing on a group with none to switch. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
+- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count in a bubble ([layout.md](layout.md)). It has no arrow: a click anywhere in its row beside the header opens and closes the group, and however long the name, some of the row is left for that. Where the left panel shows only icons there is no such room ([layout.md](layout.md)). The header's icons and name are one button: in the macro list it switches the group's hotkeys ([global-keys.md](../runtime/global-keys.md)), and does nothing on a group with none to switch. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
 - A list may gather rows that have no group into a trailing named group (the macro list's Untagged).
 
 ### Nesting
@@ -229,8 +229,10 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_group_headers_carry_their_programs_icon`
 - the one where headers are compact and only Game has an icon → Game's header is its icon and count, and Longish's keeps its name
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_compact_header_shows_its_icon_and_count_and_keeps_its_name`
-- the one where a group led by its program's icon is clicked on the icon, then on its name, then on its arrow → its hotkeys are switched on, then off, while it stays open, and the arrow closes it
-  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_headers_icon_and_name_switch_its_hotkeys_and_its_arrow_closes_it`
+- the one where a group led by its program's icon is clicked on the icon, then on its name, then twice on its row beside them → its hotkeys are switched on, then off, while it stays open, and the row closes it and opens it
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_headers_icon_and_name_switch_its_hotkeys_and_its_row_closes_it`
+- the one where a group's name is too long for the panel and its row is clicked beside it → the group closes  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_group_with_a_long_name_closes_by_its_row`
 
 ### Nesting
 

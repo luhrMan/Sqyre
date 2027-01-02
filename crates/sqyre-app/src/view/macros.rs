@@ -429,7 +429,7 @@ impl View for MacroListView<'_> {
                 cx.intent(super::name_entered(&path));
             }
         }
-        // A group toggled (its closer, or a click on the header):
+        // A group toggled (a click on its row beside the header, or a key):
         // the session collapse flips and the rows it derives from
         // are recomputed (the `group` edit).
         let mut toggled_any = false;

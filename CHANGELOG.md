@@ -7,7 +7,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Window and layout
 
 - The shield, empty item icons, window icon, tray icon, and on Linux the desktop icon take your accent colour, and change with it as soon as you pick another.
-- The left panel stands beside the page and shrinks to its icons, with the same rows, problem marks and view buttons at any width, down to 1.5 percent of the window. There a macro shows the first emoji of its name. Drag its edge, or click its empty space to switch between the icons and its last width.
+- The left panel stands beside the page and shrinks to its icons, with the same rows, problem marks and view buttons at any width, down to 1.5 percent of the window. There a macro shows the first emoji of its name. Drag its edge, or click its empty space to switch between the icons and its last width. Rest the pointer on the icons to pop the whole panel out over the page until the pointer leaves; the setting Open panels on hover turns that off.
 - The Data Editor's tabs are at the bottom of the left panel, as the Macros page's views are, one under the other when the panel is narrow.
 - The closed right panel keeps a thin strip at the window's edge, with a picture of what its form edits, and a mark at the top if anything in it has a problem. Rest the pointer on the strip for half a second, or leave the window by that side, to slide the panel out; a click in it keeps it open. Pointing beside the open panel still marks a place on the desktop; a click there closes the panel. Turn off Settings → Appearance → Open panels on hover to open it with a click instead. The toolbar no longer has buttons for the side panels.
 - The right panel can be dragged as narrow as a twentieth of the window.
@@ -20,7 +20,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - Right-click a macro and pick Favorite to have it at the top of the list too, in a Favorites group.
 - Right-click a macro and pick Disable hotkey to turn off its hotkey alone. The hotkey stays set for when you enable it again.
-- In the macro list, clicking a group's icon or name switches its hotkeys on or off. A group that is on has a border and the hotkey icon. Its arrow, or ← and →, opens and closes it. Each open group has a tinted block behind what it holds.
+- In the macro list, clicking a group's icon or name switches its hotkeys on or off. A group that is on has a border and the hotkey icon. Clicking the row beside them, or ← and →, opens and closes it. Each open group has a tinted block behind what it holds.
 - Cells of a search area are chosen in a popup from the program icon at the front of the field. The icon turns into a grid once cells are chosen. A Prompt shows the cells right away.
 - In the Logs window, clicking a section's name opens and closes it.
 - A Prompt's question can have a preset answer, and a Prompt can ask for a search area on the desktop: you pick the cells on your screen, and Esc goes on when everything is answered.
