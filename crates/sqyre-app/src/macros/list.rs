@@ -18,7 +18,6 @@ use sqyre_ui::{
 };
 
 use super::{action_error_path, macro_in, saved_problems, templates, MacroId, Selection};
-use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
@@ -44,8 +43,6 @@ pub(super) struct MacroList {
 #[derive(Default)]
 struct Open {
     macros: Vec<Listed>,
-    /// Every macro's name, those that do not load last.
-    names: Vec<String>,
     /// `macros` grouped by tag path and ordered, with the ones that do not
     /// load.
     rows: Vec<MacroListRow>,
@@ -274,9 +271,6 @@ impl MacroList {
             tags: macro_.meta.tags.clone(),
         });
         self.open.macros = listed.collect();
-        let loaded = self.open.macros.iter().map(|listed| listed.name.as_str());
-        let broken = library.broken_macros().iter().map(|b| b.name().as_str());
-        self.open.names = suggestions(loaded.chain(broken));
     }
 
     /// Whether macro `id` can run.
@@ -741,7 +735,6 @@ impl MacroList {
             listed: &self.open.listed,
             selected: selection.loaded,
             selected_broken: selection.broken.as_ref().map(EntityName::as_str),
-            names: &self.open.names,
             query: &mut self.query,
             sort: &mut self.sort,
             collapsed: &mut self.collapsed,

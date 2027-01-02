@@ -201,7 +201,6 @@ impl DataPage {
                 images: icons,
                 selected_path: shown.selected_path,
                 hovered: shown.lists.hovered,
-                suggestions: shown.lists.suggestions,
                 query: shown.lists.query,
                 sort: shown.lists.sort,
                 program_selected: shown.program_selected,

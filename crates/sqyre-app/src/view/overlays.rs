@@ -641,8 +641,6 @@ pub struct LogsWindowView<'a> {
     pub path: Path,
     pub title: String,
     pub rows: &'a [LogDisplayRow],
-    /// Its lines, for the search to suggest.
-    pub names: &'a [String],
     pub query: &'a mut String,
     pub sort: &'a mut OwnSort,
     pub expanded_image: Option<usize>,
@@ -681,8 +679,7 @@ impl LogsWindowView<'_> {
 impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
-            let names = RefOption::named(self.names);
-            cx.search_row("logs", &names, None, self.query, self.sort);
+            cx.search_row("logs", None, self.query, self.sort);
             if cx.icon_button_kind(
                 ActionIconSpec::Glyph(glyph::ERASER),
                 "Clear log",

@@ -26,8 +26,6 @@ pub(crate) struct SettingsPage {
     selected: SettingsSection,
     query: String,
     sort: OwnSort,
-    /// What there is to find, for the search to suggest.
-    names: Vec<String>,
     /// The sections the query finds.
     sections: Vec<SettingsSection>,
     /// The panic key's row waits for a key.
@@ -44,7 +42,6 @@ impl Default for SettingsPage {
             selected: SettingsSection::General,
             query: String::new(),
             sort: OwnSort::default(),
-            names: crate::catalog::suggestions(SettingsSection::names()),
             sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
             panic_captured: None,
@@ -217,7 +214,6 @@ impl SettingsPage {
             Vec::new()
         };
         SettingsPageView {
-            names: &self.names,
             sections: &self.sections,
             selected,
             query: &mut self.query,

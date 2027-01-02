@@ -129,11 +129,6 @@ impl RefOption {
         }
     }
 
-    /// Those of `names`, each its own wire text, for a search to suggest.
-    pub fn named(names: &[String]) -> Vec<Self> {
-        names.iter().map(|name| Self::new(name, name)).collect()
-    }
-
     /// This option's saved icon is `icon`.
     pub fn with_saved_icon(mut self, icon: std::sync::Arc<[u8]>) -> Self {
         self.saved_icon = Some(icon);
@@ -1437,17 +1432,17 @@ impl<'a> ShowCx<'a> {
 
     /// The search of `list`, which keeps the one order it has
     /// (`action-tree.md`), with a [`Self::popup_button`] that adds to it at
-    /// the field's right end. What is typed is completed from `names`.
+    /// the field's right end.
     /// Returns whether the query changed.
     pub fn search_with_popup(
         &mut self,
-        (list, names): (&str, &[RefOption]),
+        list: &str,
         query: &mut String,
         (path, icon, label): (&Path, ActionIconSpec, &str),
         open: &mut bool,
         contents: impl FnOnce(&mut ShowCx<'_>),
     ) -> bool {
-        let (ui, mut rest) = self.split();
+        let (ui, rest) = self.split();
         let color = crate::widgets::ButtonKind::Create.color(ui, rest.theme);
         let is_open = *open;
         let mut anchor = None;
@@ -1458,8 +1453,7 @@ impl<'a> ShowCx<'a> {
         let changed = layout::centred_row(ui, |ui| {
             let width = ui.available_width();
             let add: Option<&mut widgets::list::ShowAdd<'_>> = Some(&mut add);
-            widgets::list::page_search_field(ui, &mut rest, (list, names), query, None, add, width)
-                .changed
+            widgets::list::page_search_field(ui, rest.theme, list, query, None, add, width).changed
         });
         if let Some(anchor) = anchor {
             self.popup_from(&anchor, path, open, contents);
@@ -1805,19 +1799,16 @@ impl<'a> ShowCx<'a> {
     /// offers the orders that `sort` may hold and which ends in the
     /// list's `New` command button when `new` is given.
     /// Emits `Edited` at the search path when the query or sort
-    /// changes and `Run(new)` on `New`. What is typed
-    /// is completed from `names`, those of the whole list.
+    /// changes and `Run(new)` on `New`.
     pub fn search_row(
         &mut self,
         list: &str,
-        names: &[RefOption],
         new: Option<Command>,
         query: &mut String,
         sort: &mut dyn sqyre_domain::WireEnum,
     ) -> SearchOutcome {
-        let (ui, mut rest) = self.split();
-        let outcome =
-            widgets::list::search_row(ui, &mut rest, (list, names), query, sort, new.is_some());
+        let (ui, rest) = self.split();
+        let outcome = widgets::list::search_row(ui, rest.theme, list, query, sort, new.is_some());
         if outcome.changed {
             let path = self.child_path(Segment::Field("search"));
             self.intent(Intent::Edited(path));

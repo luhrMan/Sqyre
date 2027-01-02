@@ -50,8 +50,8 @@ pub(crate) use button::{
 pub(crate) use checkbox::{checkbox, checkbox_response};
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
-    filter_tag_start, grid_picker, keep_width, name_completion_menu, picker, picker_button,
-    picker_frameless, picker_slot, searched_rows, variable_options, AddBy, AddOption, Asked,
+    filter_tag_start, grid_picker, keep_width, picker, picker_button, picker_frameless,
+    picker_slot, searched_rows, tag_completion_menu, variable_options, AddBy, AddOption, Asked,
     Offered, Searched, Several, Value,
 };
 pub(crate) use emoji_picker::emoji_button;

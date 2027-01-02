@@ -8,7 +8,7 @@ use egui::text::{ByteIndex, CCursor, CCursorRange, TextFormat};
 use egui::text_selection::text_cursor_state::{
     byte_index_from_char_index, char_index_from_byte_index,
 };
-use sqyre_domain::{varref, NameKey, TagName};
+use sqyre_domain::{varref, NameKey};
 use sqyre_theme::{Color, Radius, Theme};
 
 use super::combo::{completion_menu, var_completion, CompletionKeys};
@@ -134,7 +134,7 @@ pub(crate) enum Offers<'a> {
 /// reads one trimmed entry (`None` for a blank one). An entry takes the
 /// place of one that is the `same`. Returns whether `value` changed.
 pub(crate) fn list_entry<T: PartialEq>(
-    (ui, rest): (&mut egui::Ui, &mut crate::view::Rest<'_>),
+    ui: &mut egui::Ui,
     label: &str,
     hint: &str,
     value: &mut Vec<T>,
@@ -149,24 +149,13 @@ pub(crate) fn list_entry<T: PartialEq>(
         let new = parse(name);
         !new.is_some_and(|new| value.iter().any(|held| same(held, &new)))
     };
-    let tag = |name: &str| TagName::new(name);
     let picked = match offers {
         Offers::Tags(known) => {
-            let known = crate::RefOption::named(known);
-            super::name_completion_menu(ui, rest, &response, &mut text, (0, &known), tag, missing)
+            super::tag_completion_menu(ui, &response, &mut text, (0, known), missing)
         }
         Offers::TagFilters(known) => {
             let start = super::filter_tag_start(&text);
-            let known = crate::RefOption::named(known);
-            super::name_completion_menu(
-                ui,
-                rest,
-                &response,
-                &mut text,
-                (start, &known),
-                tag,
-                |_| true,
-            )
+            super::tag_completion_menu(ui, &response, &mut text, (start, known), |_| true)
         }
     };
     let whole = picked || !response.has_focus();
