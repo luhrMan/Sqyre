@@ -183,7 +183,7 @@ impl ShowCx<'_> {
         let (ui, mut rest) = self.split();
         rest.rows = RowCount::start();
         let id = ui.make_persistent_id((&path, of));
-        let gap = (ui.clip_rect().right() - anchor.rect.right()).max(0.0);
+        let gap = crate::layout::bar_gap(ui, anchor.rect);
         let mut stays = true;
         crate::surface::Surface::submenu(id, anchor, gap, &mut stays).show(ui, |ui| {
             // As wide whatever it lists, so that a search does not resize it.
