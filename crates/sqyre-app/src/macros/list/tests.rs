@@ -301,6 +301,26 @@ fn a_groups_icon_opens_its_macros() {
     harness.hover_at(farm);
     harness.run_steps(30);
     assert!(!harness.has_label("Wheat"), "resting on it opens nothing");
+    let tip = harness.label_rect("Farm").expect("its name");
+    assert!(
+        tip[0] > farm[0] && tip[0] < 45.0,
+        "against the bar: {tip:?}"
+    );
+    harness.audit_shot("macros-bar-tip");
+    let templates = harness.label_rect("Templates").expect("at the foot");
+    harness.hover_at(centre(&harness, "Templates"));
+    harness.run_steps(30);
+    let mut tips = harness.label_rects("Templates");
+    tips.retain(|rect| *rect != templates);
+    let [foot_tip] = tips[..] else {
+        panic!("one tip: {tips:?}");
+    };
+    assert_eq!(foot_tip[0], tip[0], "against the bar too");
+    assert!(
+        foot_tip[1] >= templates[1] && foot_tip[3] <= templates[3] + 1.0,
+        "level with {templates:?}: {foot_tip:?}"
+    );
+    harness.audit_shot("macros-bar-foot-tip");
     harness.click_at(farm);
     harness.run_steps(4);
     harness.audit_shot("macros-group-submenu");
