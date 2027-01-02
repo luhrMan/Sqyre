@@ -68,7 +68,7 @@ pub fn assert_field_icons(form: &str, fields: &'static [sqyre_domain::FieldSpec]
     use sqyre_domain::FieldKind;
 
     let mut seen = std::collections::HashMap::new();
-    for spec in fields {
+    for spec in fields.iter().filter(|spec| spec.in_form()) {
         // A group is titled in words, and a list of actions is the
         // action tree's; any other field leads with its icon.
         if !matches!(spec.kind, FieldKind::Nested(_) | FieldKind::Actions) {
@@ -3477,7 +3477,7 @@ pub(crate) mod tests {
         ) {
             let mut sections = std::collections::HashSet::new();
             value.visit(&mut |spec, field| {
-                if value.ignores(spec) {
+                if value.ignores(spec) || !spec.in_form() {
                     return;
                 }
                 // A list of actions is the action tree's; a section
@@ -3485,7 +3485,7 @@ pub(crate) mod tests {
                 let shown = !matches!(field, FieldRef::Actions(_));
                 *out.entry(spec.label.to_string()).or_default() += usize::from(shown);
                 if shown && !spec.section.is_empty() {
-                    sections.insert((spec.section, spec.advanced));
+                    sections.insert((spec.section, spec.side));
                 }
                 match field {
                     FieldRef::Nested(inner) => collect(inner, out),

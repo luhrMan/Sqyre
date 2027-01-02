@@ -74,6 +74,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::favorites_lead_the_list`
 - the one where a macro with no hotkey is right-clicked, Favorite is picked, and it is right-clicked again → Rename, Favorite and Disable hotkey stand on one line over Duplicate and Delete, then the star reads Unfavorite  
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_macros_menu_has_its_switches_beside_rename`
+- the one where a macro is a favorite with its hotkey disabled, and Sqyre is started again → the macro loads, still a favorite, its hotkey still off  
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_favorite_with_its_hotkey_off_reloads_as_committed`
 - the one where a macro has an unsaved delay, is made a favorite, and the delay is saved → the favorite is saved alone, then both are  
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_macros_menu_switches_it_and_keeps_its_unsaved_settings`
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`

@@ -12,8 +12,9 @@ use std::sync::LazyLock;
 
 use sqyre_domain::{
     kind, Action, Bounded, CellSelection, ColorSource, CoordEntity, CoordRef, Count, EntityKind,
-    FieldKind, FieldMut, FieldRef, FieldSpec, ItemRef, Key, KeyedRows, MonitorSlot, NameKey,
-    NumberMut, NumberRef, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
+    FieldKind, FieldMut, FieldRef, FieldSpec, FormSide, ItemRef, Key, KeyedRows, MonitorSlot,
+    NameKey, NumberMut, NumberRef, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter,
+    TagName, Visit,
 };
 use sqyre_ports::Monitor;
 use sqyre_theme::Size;
@@ -37,7 +38,7 @@ impl ShowCx<'_> {
     pub fn form_basic(&mut self, value: &mut dyn Visit) {
         let ignored = ignored_keys(value);
         in_name_column(self, value, FormPart::Basic, |cx, value| {
-            show_form_filtered(cx, value, &ignored, false);
+            show_form_filtered(cx, value, &ignored, FormSide::Basic);
         });
     }
 
@@ -46,7 +47,7 @@ impl ShowCx<'_> {
     pub fn form_advanced(&mut self, value: &mut dyn Visit) {
         let ignored = ignored_keys(value);
         in_name_column(self, value, FormPart::Advanced, |cx, value| {
-            show_form_filtered(cx, value, &ignored, true);
+            show_form_filtered(cx, value, &ignored, FormSide::Advanced);
         });
     }
 
@@ -164,7 +165,7 @@ impl ShowCx<'_> {
         let ui = self.ui();
         widgets::keep_width(ui, FieldNames::IconOnly.value_width(ui));
         self.sharing(FieldNames::IconOnly, |cx| {
-            show_section(cx, value, &ignored, section, false);
+            show_section(cx, value, &ignored, section, FormSide::Basic);
         });
     }
 
@@ -316,15 +317,15 @@ impl NameColumn {
     ) {
         value.visit(&mut |spec, field| {
             let shown = match part {
-                FormPart::Whole => is_shown(spec, ignored, spec.advanced),
-                FormPart::Basic => is_shown(spec, ignored, false),
-                FormPart::Advanced => is_shown(spec, ignored, true),
+                FormPart::Whole => is_shown(spec, ignored, spec.side),
+                FormPart::Basic => is_shown(spec, ignored, FormSide::Basic),
+                FormPart::Advanced => is_shown(spec, ignored, FormSide::Advanced),
             };
             if !shown {
                 return;
             }
             let mut room = room;
-            if spec.advanced && part == FormPart::Whole {
+            if spec.side == FormSide::Advanced && part == FormPart::Whole {
                 room.min.x += ui.spacing().indent;
             }
             let inner = match &field {
@@ -426,10 +427,10 @@ fn ignored_keys(value: &dyn Visit) -> HashSet<&'static str> {
     ignored
 }
 
-/// Whether a form shows `spec`'s field on its basic or `advanced`
-/// side. A list of actions is the action tree's (`action-tree.md`).
-fn is_shown(spec: &FieldSpec, ignored: &HashSet<&'static str>, advanced: bool) -> bool {
-    spec.advanced == advanced
+/// Whether a form shows `spec`'s field on `side`. A list of actions is the action tree's (`action-tree.md`).
+fn is_shown(spec: &FieldSpec, ignored: &HashSet<&'static str>, side: FormSide) -> bool {
+    spec.side == side
+        && spec.in_form()
         && !ignored.contains(spec.key)
         && !matches!(spec.kind, FieldKind::Actions)
 }
@@ -446,12 +447,12 @@ pub(crate) const ADVANCED: &str = "Advanced";
 
 /// A form that leaves out the fields whose keys are `ignored`.
 fn show_form_without(cx: &mut ShowCx<'_>, value: &mut dyn Visit, ignored: &HashSet<&'static str>) {
-    show_form_filtered(cx, value, ignored, false);
+    show_form_filtered(cx, value, ignored, FormSide::Basic);
     let new = cx.split().1.cx.new_values();
     let mut has_advanced = false;
     let mut changed = 0;
     value.visit(&mut |spec, _| {
-        if is_shown(spec, ignored, true) {
+        if is_shown(spec, ignored, FormSide::Advanced) {
             has_advanced = true;
             changed += usize::from(value.changed(spec, new));
         }
@@ -466,7 +467,7 @@ fn show_form_without(cx: &mut ShowCx<'_>, value: &mut dyn Visit, ignored: &HashS
         {
             let cue = cx.split().1.cx;
             value.visit(&mut |spec, _| {
-                if is_shown(spec, ignored, true)
+                if is_shown(spec, ignored, FormSide::Advanced)
                     && cue.cue_matches(&path.child(Segment::Field(spec.key)))
                 {
                     open_for_cue = true;
@@ -479,7 +480,7 @@ fn show_form_without(cx: &mut ShowCx<'_>, value: &mut dyn Visit, ignored: &HashS
             .id_salt(ADVANCED)
             .open(open_for_cue.then_some(true))
             .show(ui, |ui| {
-                show_form_filtered(&mut rest.at(ui, path), value, ignored, true);
+                show_form_filtered(&mut rest.at(ui, path), value, ignored, FormSide::Advanced);
             })
             .header_response;
         let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
@@ -501,16 +502,16 @@ fn show_form_filtered(
     cx: &mut ShowCx<'_>,
     value: &mut dyn Visit,
     ignored: &HashSet<&'static str>,
-    advanced: bool,
+    side: FormSide,
 ) {
     let mut sections: Vec<&'static str> = Vec::new();
     value.visit(&mut |spec, _| {
-        if is_shown(spec, ignored, advanced) && !sections.contains(&spec.section) {
+        if is_shown(spec, ignored, side) && !sections.contains(&spec.section) {
             sections.push(spec.section);
         }
     });
     for section in sections {
-        show_section(cx, value, ignored, section, advanced);
+        show_section(cx, value, ignored, section, side);
     }
 }
 
@@ -610,12 +611,12 @@ fn show_section(
     value: &mut dyn Visit,
     ignored: &HashSet<&'static str>,
     section: &str,
-    advanced: bool,
+    side: FormSide,
 ) {
     let mut fields = |cx: &mut ShowCx<'_>| {
         let mut shown: Vec<Shown> = Vec::new();
         value.visit(&mut |spec, field| {
-            if spec.section == section && is_shown(spec, ignored, advanced) {
+            if spec.section == section && is_shown(spec, ignored, side) {
                 shown.push(measured(cx, spec, &field));
             }
         });

@@ -7,7 +7,7 @@ mod permissions;
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{Action, OwnSort};
+use sqyre_domain::{Action, FormSide, OwnSort};
 use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Color, Palette, Parts, Theme};
 use sqyre_ui::{FrameCx, PanelOpening, Path, Segment, ZoomPress};
@@ -151,7 +151,7 @@ impl SettingsPage {
                 section
                     .specs()
                     .iter()
-                    .any(|spec| spec.key == key && spec.advanced)
+                    .any(|spec| spec.key == key && spec.side == FormSide::Advanced)
             });
         if advanced || self.fills_right_panel() {
             open_right_panel(core);
@@ -440,7 +440,7 @@ pub(crate) fn sync_problems(core: &mut Core) {
                 _ => return None,
             };
             let spec = section.specs().iter().find(|spec| spec.key == *key);
-            let advanced = spec.is_some_and(|spec| spec.advanced);
+            let advanced = spec.is_some_and(|spec| spec.side == FormSide::Advanced);
             // The walk's path: a segment per key. The panic key, which has
             // no spec, is at its own.
             let path = panel_path(advanced).join(row.keys.iter().map(|key| Segment::Field(key)));

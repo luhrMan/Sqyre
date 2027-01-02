@@ -1,7 +1,8 @@
 //! The Settings page: its sections, the panic key row and permissions.
 
 use sqyre_domain::{
-    Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, NewValues, OwnSort, Visit,
+    Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, FormSide, NewValues,
+    OwnSort, Visit,
 };
 use sqyre_ports::OptionalPart;
 use sqyre_ui::{
@@ -69,7 +70,9 @@ impl SettingsSection {
 
     /// Whether it has any settings to show under Advanced.
     pub(crate) fn has_advanced(self) -> bool {
-        self.specs().iter().any(|spec| spec.advanced)
+        self.specs()
+            .iter()
+            .any(|spec| spec.side == FormSide::Advanced)
     }
 
     /// The section's icon, all its row shows in a narrow list.
@@ -235,7 +238,7 @@ fn setting_matches(query: &str, spec: &FieldSpec) -> bool {
     name_matches(query, spec.label)
         || text_matches(query, spec.help)
         || name_matches(query, spec.section)
-        || (spec.advanced && name_matches(query, "advanced"))
+        || (spec.side == FormSide::Advanced && name_matches(query, "advanced"))
         || inner.iter().any(|spec| setting_matches(query, spec))
 }
 
@@ -264,14 +267,14 @@ impl SectionSearch<'_> {
     /// Whether it picks out a setting under Advanced.
     fn finds_advanced(&self) -> bool {
         let mut specs = self.section.specs().iter();
-        !self.whole && specs.any(|spec| spec.advanced && self.shows(spec))
+        !self.whole && specs.any(|spec| spec.side == FormSide::Advanced && self.shows(spec))
     }
 
     /// Whether all it shows is under Advanced.
     fn finds_only_advanced(&self) -> bool {
         let mut specs = self.section.specs().iter();
         self.finds_advanced()
-            && !specs.any(|spec| !spec.advanced && self.shows(spec))
+            && !specs.any(|spec| spec.side == FormSide::Basic && self.shows(spec))
             && !self.section.parts().iter().any(|p| self.shows_part(p))
     }
 }

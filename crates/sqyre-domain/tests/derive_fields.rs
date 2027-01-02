@@ -1,7 +1,7 @@
 //! `#[derive(Fields)]`: the table it builds, and the messages it gives.
 
 use sqyre_domain::{
-    kind, BindingRole, CoordRef, EntityKind, FieldKind, FieldRef, Fields, ItemRef,
+    kind, BindingRole, CoordRef, EntityKind, FieldKind, FieldRef, Fields, FormSide, ItemRef,
     ProgramEntityKind, PromptQuestion, PromptQuestionKind, Show, Visit,
 };
 
@@ -12,7 +12,7 @@ fn prompt_question_table_is_read_from_the_struct() {
         .iter()
         .map(|f| {
             (
-                f.key, f.label, f.kind, f.required, f.needed, f.show, f.advanced, f.unit,
+                f.key, f.label, f.kind, f.required, f.needed, f.show, f.side, f.unit,
             )
         })
         .collect();
@@ -26,7 +26,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -36,7 +36,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 true,
                 Show::Tree,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -46,7 +46,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -56,7 +56,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -66,7 +66,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -76,7 +76,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -86,7 +86,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -96,7 +96,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
             (
@@ -106,7 +106,7 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 false,
                 Show::Never,
-                false,
+                FormSide::Basic,
                 None
             ),
         ]
