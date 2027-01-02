@@ -47,6 +47,7 @@ pub(crate) fn scroll_at_edge<R>(
             bottom,
         });
     let output = show(&mut wide, area);
+    crate::layout::swipe::note_sideways_room(ui.ctx(), &output);
     // The container pads its content itself: counting the padding again
     // would widen one that sizes to what it holds.
     let mut used = wide.min_rect();

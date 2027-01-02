@@ -1135,6 +1135,7 @@ impl<'a> ShowCx<'a> {
         let mut open = was_open;
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
+        layout::swipe::watch(ui.ctx(), was_open, rest.cx.panel_open(SidePanel::Right));
         // An upright window has no room for both side panels: the one
         // opened last stays (`layout.md`). This panel yields before it is
         // shown, so the other's form is laid out once, in the room it
