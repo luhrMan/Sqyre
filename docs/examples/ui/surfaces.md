@@ -11,7 +11,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 | Kind | Opened by | Closes on |
 |------|-----------|-----------|
 | Tooltip | hovering help, elided text, or an action (its view tip), or holding a finger on it | the pointer leaving, or the finger lifting |
-| Popup | a choice, a suggestion list, a row menu (right-click, a held finger, or Shift+F10 on a focused row), a button of the action tree's bottom toolbar or the templates' button ([shell.md](shell.md)) | a pick, Esc, its button, a press outside it and its children; one that holds a form stays through picks made in it |
+| Popup | a choice, a suggestion list, a row menu (right-click, a held finger, or Shift+F10 on a focused row), or a button of the action tree's bottom toolbar ([shell.md](shell.md)) | a pick, Esc, its button, a press outside it and its children; one that holds a form stays through picks made in it |
 | Prompt | a command that asks first, a recorder | its buttons |
 | Window | a node deeper than the right panel | Esc, ✕ |
 

@@ -4222,7 +4222,7 @@ pub(crate) mod tests {
                 Some(Command::New),
                 &mut self.query,
                 &mut self.sort,
-                None,
+                Some(true),
             );
         }
     }
@@ -4459,18 +4459,32 @@ pub(crate) mod tests {
         );
     }
 
-    /// In a panel too narrow for a search field and its list's actions the
-    /// actions stand under the field, inside the panel (`layout.md`).
+    /// New stands in the search field at its right end, after the Clear
+    /// slot. In a panel too narrow for the field and Expand all, that
+    /// stands under the field, inside the panel (`layout.md`).
     #[test]
-    fn a_search_rows_buttons_drop_under_it_in_a_narrow_panel() {
+    fn new_ends_the_search_field_and_expand_drops_under_it_in_a_narrow_panel() {
         for (width, dropped) in [(100.0, true), (400.0, false)] {
             let mut harness = Harness::with_size(search_app(None), [width, 300.0]);
             harness.run_steps(3);
             let field = harness.pair_frames()[0];
             assert!(field.right() <= width + 1.0, "at {width}: {field:?}");
             let new = harness.label_rect("New things").expect("its New");
-            assert!(new[2] <= width + 1.0, "at {width}: {new:?}");
-            assert_eq!(new[1] >= field.bottom(), dropped, "at {width}");
+            assert!(
+                field.contains_rect(egui::Rect::from_min_max(
+                    egui::pos2(new[0], new[1]),
+                    egui::pos2(new[2], new[3]),
+                )),
+                "at {width}: {new:?} in {field:?}"
+            );
+            let expand = harness.label_rect("Expand all").expect("its toggle");
+            assert!(expand[2] <= width + 1.0, "at {width}: {expand:?}");
+            assert_eq!(expand[1] >= field.bottom(), dropped, "at {width}");
+            harness.type_into_label("Search things", "x");
+            harness.run_steps(2);
+            let clear = harness.label_rect("Clear search").expect("Clear");
+            assert!(clear[2] <= new[0], "at {width}: {clear:?} before {new:?}");
+            assert_eq!(harness.label_rect("New things"), Some(new), "at {width}");
         }
     }
 
@@ -6851,7 +6865,14 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let (ui, Rest { theme, .. }) = cx.split();
             let mut sort = ListSort::default();
-            crate::widgets::list::search_field(ui, theme, "things", &mut self.query, &mut sort);
+            crate::widgets::list::search_field(
+                ui,
+                theme,
+                "things",
+                &mut self.query,
+                &mut sort,
+                None,
+            );
         }
     }
 

@@ -109,7 +109,17 @@ pub(crate) fn pair_frame<R>(
     theme: &sqyre_theme::Theme,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let width = ui.available_width().min(pair_cap(ui, 1));
+    pair_frame_with(ui, theme, 1, contents)
+}
+
+/// A [`pair_frame`] with room for `buttons` icon buttons.
+pub(crate) fn pair_frame_with<R>(
+    ui: &mut egui::Ui,
+    theme: &sqyre_theme::Theme,
+    buttons: usize,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let width = ui.available_width().min(pair_cap(ui, buttons));
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 

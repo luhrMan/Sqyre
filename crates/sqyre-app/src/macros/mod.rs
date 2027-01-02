@@ -59,8 +59,6 @@ pub(crate) struct MacroPage {
     center: MacroCenterKind,
     /// The open popup of the tree's toolbar.
     popup: Option<TreePopup>,
-    /// Whether the templates stand in for the list in its submenu.
-    templates_open: bool,
     key_recorder: KeyRecorder,
     screen_picker: ScreenPicker,
     recorded: Recorded,
@@ -170,7 +168,6 @@ impl MacroPage {
             selection: Selection::default(),
             center: MacroCenterKind::Tree,
             popup: None,
-            templates_open: false,
             key_recorder: KeyRecorder::default(),
             screen_picker: ScreenPicker::default(),
             recorded: Recorded::default(),
@@ -186,7 +183,6 @@ impl MacroPage {
     pub(crate) fn reload(&mut self, report: &Report) {
         self.selection = Selection::default();
         self.popup = None;
-        self.templates_open = false;
         self.list.reload();
         self.actions.reload(report);
         self.meta.reload(report);
@@ -327,25 +323,9 @@ impl MacroPage {
         Some(id)
     }
 
-    /// Open the templates.
-    pub(crate) fn open_templates(&mut self) {
-        self.templates_open = true;
-    }
-
-    pub(crate) fn close_templates(&mut self) {
-        self.templates_open = false;
-    }
-
-    /// Whether the templates are open.
-    #[cfg(test)]
-    pub(crate) fn shows_templates(&self) -> bool {
-        self.templates_open
-    }
-
     /// Make the macro of the template picked at `path`, which then shows in
     /// the tree view.
     pub(crate) fn add_template(&mut self, core: &mut Core, path: &Path) -> Option<MacroId> {
-        self.close_templates();
         let id = templates::add(core, path)?;
         self.show_made(core, id);
         Some(id)
@@ -369,20 +349,22 @@ impl MacroPage {
         })
     }
 
-    /// End the list's search and close the templates: its submenu closes.
+    /// End the list's search: its submenu closes.
     pub(crate) fn leave_list(&mut self, data: &LibraryData) {
-        self.close_templates();
         self.list.end_search(data);
     }
 
     /// Whether the left bar still has the icon that opens `submenu`.
     pub(crate) fn has_submenu(&self, submenu: &Submenu) -> bool {
-        !self.list.rows_in(submenu).is_empty() || *submenu == Submenu::List
+        match submenu {
+            Submenu::List | Submenu::Templates => true,
+            Submenu::Group(_) => !self.list.rows_in(submenu).is_empty(),
+        }
     }
 
     /// Whether `submenu` lists macro `id`.
     pub(crate) fn lists(&self, submenu: &Submenu, id: MacroId) -> bool {
-        !self.templates_open && list::holds(self.list.rows_in(submenu), id)
+        list::holds(self.list.rows_in(submenu), id)
     }
 
     /// Show the list row of macro `id`, whatever hides it.
@@ -1057,7 +1039,6 @@ impl MacroPage {
             hotkey_tags,
             compact,
             may_change,
-            self.templates_open,
         );
         let (rows, selected_rows, action_form) = self.actions.view();
         let (variables, variable_form) = self.variables.view();

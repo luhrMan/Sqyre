@@ -683,7 +683,6 @@ impl SqyreApp {
             }
             Some(Surface::Menu) => self.opening(Surface::Menu, None),
             Some(Surface::TreePopup) => self.open_tree_popup(path),
-            Some(Surface::Templates) => self.open_templates(),
             Some(Surface::WindowPicker) => self.open_window_picker(path),
             Some(Surface::Logs) => self.open_logs(path),
             // These open when something happens, not at a path.
@@ -727,7 +726,6 @@ impl SqyreApp {
                 Surface::Menu
                 | Surface::TreePopup
                 | Surface::Submenu
-                | Surface::Templates
                 | Surface::KeyRecorder
                 | Surface::Recording
                 | Surface::DeletePrompt,
@@ -748,7 +746,6 @@ impl SqyreApp {
             Some(
                 Surface::TreePopup
                 | Surface::Submenu
-                | Surface::Templates
                 | Surface::Logs
                 | Surface::Palette
                 | Surface::WindowPicker
@@ -775,6 +772,12 @@ impl SqyreApp {
                     self.select(&path);
                 }
                 Request::Open(path) => self.open_path(&path),
+                // Leaving the page may have been refused.
+                Request::MacroSubmenu(of) => {
+                    if self.page == PageKind::Macros {
+                        self.open_submenu(of);
+                    }
+                }
                 Request::Run(path, command) => self.run_command(&path, command),
                 Request::Launch(name, origin) => self.launch(&name, origin),
                 Request::Quit => self.quit(),

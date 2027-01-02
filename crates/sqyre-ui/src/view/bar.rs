@@ -8,6 +8,7 @@ use crate::widgets::count::CountBubble;
 use crate::widgets::icon::{glyph, ActionIconSpec};
 use crate::widgets::list::{self, GroupedMenu};
 use crate::widgets::temp::{set_temp_state, temp_state};
+use crate::widgets::{toggle_response, ButtonKind, RowIcon};
 use crate::{ProblemMark, RowOutcome};
 
 /// A submenu of the left bar. One is open at a time.
@@ -17,6 +18,8 @@ pub enum Submenu {
     List,
     /// The group of the macro list with this key.
     Group(String),
+    /// The macros to start from.
+    Templates,
 }
 
 /// What an icon of the left bar shows, and what its tooltip and problem mark
@@ -87,7 +90,7 @@ impl ShowCx<'_> {
         let opened = self.bar_submenu(&icon, Submenu::List, contents);
         let asked = !open && list::slash_pressed(self.ui);
         if asked {
-            self.show_submenu(Submenu::List, false);
+            self.open_submenu(Submenu::List);
         }
         if opened || asked {
             list::ask_search(self.ui.ctx(), list);
@@ -105,9 +108,35 @@ impl ShowCx<'_> {
         contents: impl FnOnce(&mut ShowCx<'_>),
     ) -> bool {
         let anchor = self.bar_icon(icon);
+        self.submenu_from(&anchor, of, contents)
+    }
+
+    /// A [`Self::bar_submenu`] from a button among [`Self::foot_tabs`],
+    /// which keeps its frame while the submenu is open.
+    pub fn foot_submenu(
+        &mut self,
+        icon: ActionIconSpec,
+        label: &str,
+        kind: ButtonKind,
+        of: Submenu,
+        contents: impl FnOnce(&mut ShowCx<'_>),
+    ) {
+        let open = self.cx.submenu.as_ref() == Some(&of);
+        let color = kind.color(self.ui, self.theme);
+        let anchor = toggle_response(self.ui, RowIcon::Spec(icon), label, color, open);
+        self.submenu_from(&anchor, of, contents);
+    }
+
+    /// What [`Self::bar_submenu`] does with its icon, `anchor`.
+    fn submenu_from(
+        &mut self,
+        anchor: &egui::Response,
+        of: Submenu,
+        contents: impl FnOnce(&mut ShowCx<'_>),
+    ) -> bool {
         let open = self.cx.submenu.as_ref() == Some(&of);
         if open {
-            self.submenu(&anchor, &of, contents);
+            self.submenu(anchor, &of, contents);
         }
         let ctx = self.ui.ctx();
         if anchor.clicked() {
@@ -116,7 +145,7 @@ impl ShowCx<'_> {
                 self.intent(Intent::Submenu(None));
                 return false;
             }
-            self.show_submenu(of, false);
+            self.open_submenu(of);
             return !open;
         }
         // Only while it moves: `/` may open one with the pointer at rest here.
@@ -130,6 +159,11 @@ impl ShowCx<'_> {
             self.show_submenu(of, true);
         }
         passes
+    }
+
+    /// Open the submenu `of`, as a click on its icon does.
+    pub fn open_submenu(&mut self, of: Submenu) {
+        self.show_submenu(of, false);
     }
 
     fn show_submenu(&mut self, of: Submenu, passed: bool) {

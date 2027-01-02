@@ -543,9 +543,10 @@ fn panel_foot_tabs_stay_visible_with_a_long_list() {
     }
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    assert!(harness.has_label("Macro tree"), "the view tabs render");
     let tab = harness
-        .label_rect("Macro tree")
-        .expect("the foot tab renders");
+        .label_rect("Templates")
+        .expect("the foot's last button renders");
     let window_bottom = 800.0;
     assert!(
         tab[3] > window_bottom - 80.0,
