@@ -54,6 +54,30 @@ fn a_commit_saves_db_yaml_and_the_library_reloads_as_committed() {
     );
 }
 
+/// What only a macro's row menu sets is saved in a form that loads again
+/// (lists.md).
+#[test]
+fn a_favorite_with_its_hotkey_off_reloads_as_committed() {
+    let (_tmp, data) = data_with(DB);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let live = LiveHolders {
+        hotkey_tag_filters: &mut filters,
+    };
+    let meta = MacroMeta {
+        hotkey_off: true,
+        favorite: true,
+        ..MacroMeta::default()
+    };
+    let bake = Op::create(EntityName::<kind::Macro>::new("Bake"), meta.clone());
+    let writer = handle.writer().unwrap();
+    let checked = writer.preview(vec![bake], &live).unwrap();
+    checked.commit(live).unwrap();
+    let reloaded = Library::load(&data).unwrap();
+    let bake = reloaded.macro_(&key("bake")).expect("it loads");
+    assert_eq!(bake.meta, meta);
+}
+
 #[test]
 fn a_preview_changes_nothing_until_it_is_committed() {
     let (_tmp, data) = data_with(DB);

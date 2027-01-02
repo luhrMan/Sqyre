@@ -66,8 +66,7 @@ pub struct FieldSpec {
     /// field also blocks saving.
     pub needed: bool,
     pub show: Show,
-    /// Shown in the Advanced block rather than with the other fields.
-    pub advanced: bool,
+    pub side: FormSide,
     /// The titled section of the form this field is in, or empty for none.
     pub section: &'static str,
     /// Unit a number's value is shown with outside the editor (`ms`, `%`).
@@ -280,7 +279,22 @@ pub enum Show {
     Never,
 }
 
+/// Which side of its form a field is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FormSide {
+    Basic,
+    /// In the Advanced block.
+    Advanced,
+    /// On neither: it is saved and checked as any field, and set elsewhere.
+    Nowhere,
+}
+
 impl FieldSpec {
+    /// Whether a form shows this field, on either side.
+    pub fn in_form(&self) -> bool {
+        self.side != FormSide::Nowhere
+    }
+
     /// Whether this is the name of the action whose field it is.
     pub fn is_name(&self) -> bool {
         self.key == "name"
@@ -923,7 +937,7 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
         required: false,
         needed: false,
         show: Show::Never,
-        advanced: false,
+        side: FormSide::Basic,
         section: "",
         unit: None,
     };

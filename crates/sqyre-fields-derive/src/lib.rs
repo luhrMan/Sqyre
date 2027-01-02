@@ -13,6 +13,7 @@
 //!
 //! The `#[field(...)]` attributes are a closed set: `kind = <FieldKind>`,
 //! `output = <BindingRole variant>`, `label = "…"`, `advanced`,
+//! `not_in_form` (saved and checked, but set outside its form),
 //! `section = "…"` (the form section this field and the struct's own fields
 //! after it are in), `summary = tree | tip`, `needed` and `skip`. A `#[serde(skip)]` field is
 //! not a wire field and is skipped too.
@@ -72,8 +73,17 @@ pub fn derive_view(input: TokenStream) -> TokenStream {
 }
 
 const VIEW_ATTRIBUTES: &str = "place";
-const FIELDS_ONLY_ATTRIBUTES: &[&str] = &[
-    "kind", "output", "label", "advanced", "summary", "needed", "skip",
+/// What `#[derive(Fields)]` takes in `#[field(...)]`.
+const FIELD_ATTRIBUTES: &[&str] = &[
+    "kind",
+    "output",
+    "label",
+    "advanced",
+    "not_in_form",
+    "section",
+    "summary",
+    "needed",
+    "skip",
 ];
 
 fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
@@ -280,7 +290,7 @@ fn view_place(f: &syn::Field) -> syn::Result<Option<(ViewPlace, Ident)>> {
                     "unknown `field` attribute; expected one of: {VIEW_ATTRIBUTES}"
                 )));
             };
-            if FIELDS_ONLY_ATTRIBUTES.contains(&name.as_str()) {
+            if FIELD_ATTRIBUTES.contains(&name.as_str()) {
                 return Err(meta.error(format!(
                     "`{name}` is #[derive(Fields)]'s; a view field takes only `place`"
                 )));
@@ -306,13 +316,19 @@ fn view_place(f: &syn::Field) -> syn::Result<Option<(ViewPlace, Ident)>> {
     Ok(place)
 }
 
-const FIELD_ATTRIBUTES: &str = "kind, output, label, advanced, section, summary, needed, skip";
-
 /// Where a field shows outside the editor.
 enum Summary {
     Never,
     Tree,
     Tip,
+}
+
+/// Which side of its form a field is on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FormSide {
+    Basic,
+    Advanced,
+    Nowhere,
 }
 
 /// One field of the struct, as its attributes describe it.
@@ -337,7 +353,7 @@ struct Field {
     output: Option<Ident>,
     required: bool,
     needed: bool,
-    advanced: bool,
+    side: FormSide,
     section: Option<String>,
     summary: Summary,
 }
@@ -437,7 +453,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     return <Self as #p::Unused>::unused(self, Self::#id);
                 }
             });
-            if f.advanced {
+            if f.side == FormSide::Advanced {
                 own_differs.push(quote! {
                     if field.key == Self::#id.key {
                         return self.#ident != new.#ident;
@@ -555,7 +571,7 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
             output: None,
             required: false,
             needed: false,
-            advanced: false,
+            side: FormSide::Basic,
             section: None,
             summary: Summary::Never,
         };
@@ -636,7 +652,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         help,
         required,
         needed,
-        advanced,
+        side,
         section,
         ..
     } = f;
@@ -657,6 +673,11 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         Summary::Tree => quote!(#p::Show::Tree),
         Summary::Tip => quote!(#p::Show::Tip),
     };
+    let side = match side {
+        FormSide::Basic => quote!(#p::FormSide::Basic),
+        FormSide::Advanced => quote!(#p::FormSide::Advanced),
+        FormSide::Nowhere => quote!(#p::FormSide::Nowhere),
+    };
     let section = section.as_deref().unwrap_or_default();
     let unit = unit(f, p);
     let kind = if f.unwritten_key {
@@ -672,7 +693,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
             kind: #kind,
             required: #required,
             needed: #needed,
-            advanced: #advanced,
+            side: #side,
             section: #section,
             show: #show,
             unit: #unit,
@@ -828,7 +849,7 @@ fn field(f: &syn::Field, container: &Container) -> syn::Result<Field> {
         output: None,
         required: !container.default,
         needed: false,
-        advanced: false,
+        side: FormSide::Basic,
         section: None,
         summary: Summary::Never,
     };
@@ -885,14 +906,16 @@ fn field_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
     attr.parse_nested_meta(|meta| {
         let Some(name) = meta.path.get_ident().map(Ident::to_string) else {
             return Err(meta.error(format!(
-                "unknown `field` attribute; expected one of: {FIELD_ATTRIBUTES}"
+                "unknown `field` attribute; expected one of: {}",
+                FIELD_ATTRIBUTES.join(", ")
             )));
         };
         match name.as_str() {
             "kind" => out.kind = Some(meta.value()?.parse()?),
             "output" => out.output = Some(meta.value()?.parse()?),
             "label" => out.label = meta.value()?.parse::<LitStr>()?.value(),
-            "advanced" => out.advanced = true,
+            "advanced" => out.side = FormSide::Advanced,
+            "not_in_form" => out.side = FormSide::Nowhere,
             "section" => out.section = Some(meta.value()?.parse::<LitStr>()?.value()),
             "place" => {
                 return Err(meta.error(
@@ -916,7 +939,8 @@ fn field_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
             }
             other => {
                 return Err(meta.error(format!(
-                    "unknown `field` attribute `{other}`; expected one of: {FIELD_ATTRIBUTES}"
+                    "unknown `field` attribute `{other}`; expected one of: {}",
+                    FIELD_ATTRIBUTES.join(", ")
                 )))
             }
         }

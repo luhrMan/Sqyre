@@ -73,11 +73,11 @@ pub struct MacroMeta {
     pub hotkey_trigger: HotkeyTrigger,
     /// Whether the hotkey is turned off: it stays set, and starts nothing.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(skip)]
+    #[field(not_in_form)]
     pub hotkey_off: bool,
     /// Whether the macro has a button on the closed macro list's strip.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(skip)]
+    #[field(not_in_form)]
     pub favorite: bool,
     /// Tags that group the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

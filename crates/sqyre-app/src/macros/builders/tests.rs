@@ -455,7 +455,7 @@ fn a_macro_that_does_not_load_opens_at_its_line() {
     data.create().expect("data dir");
     let waits = "      - type: wait\n        time: 5\n".repeat(60);
     let db = format!(
-        "macros:\n  Bad:\n    root:\n      type: loop\n      name: root\n      subactions:\n{waits}    hotkey_off: true\nprograms: {{}}\n"
+        "macros:\n  Bad:\n    root:\n      type: loop\n      name: root\n      subactions:\n{waits}    hotkey_of: true\nprograms: {{}}\n"
     );
     std::fs::write(data.db_file(), db).expect("db");
     let app = SqyreApp::load_headless(&data).expect("app loads");
@@ -466,7 +466,7 @@ fn a_macro_that_does_not_load_opens_at_its_line() {
     harness.run_steps(6);
     use_middle(&mut harness);
     let text = harness.state().macros.builders.yaml.text.clone();
-    let line = text.lines().position(|line| line.contains("hotkey_off"));
+    let line = text.lines().position(|line| line.contains("hotkey_of"));
     let problems = harness.state().core.report.problems.lock().clone();
     let [problem] = problems.iter().collect::<Vec<_>>()[..] else {
         panic!("one problem: {problems:?}");
@@ -495,7 +495,7 @@ fn a_macro_that_does_not_load_opens_at_its_line() {
     harness.type_text("# ");
     harness.run_steps(3);
     let typed = &harness.state().macros.builders.yaml.text;
-    assert_eq!(typed.lines().nth(line.unwrap()), Some("# hotkey_off: true"));
+    assert_eq!(typed.lines().nth(line.unwrap()), Some("# hotkey_of: true"));
     assert!(harness.state().core.report.problems.lock().is_empty());
 }
 
