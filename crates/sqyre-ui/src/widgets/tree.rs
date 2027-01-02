@@ -218,6 +218,12 @@ impl TreeRow {
     pub fn continues(&self) -> bool {
         matches!(self.node, TreeNode::Else(_))
     }
+
+    /// Whether this row holds `next`, the row after it or after others it
+    /// holds: one inside it, or its Else, which stands at its level.
+    pub fn holds(&self, next: &TreeRow) -> bool {
+        next.depth > self.depth || (next.depth == self.depth && next.continues())
+    }
 }
 
 /// A completed drag move, ready to commit as one `Op::move_actions`.
@@ -411,6 +417,8 @@ struct Rows {
     menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
     /// Why the rows' menus may not change the macro now, if they may not.
     blocked: Option<&'static str>,
+    /// Only what a search found shows: no row moves.
+    searched: bool,
     /// Whether the pointer is on a row's grip, made in its `label_ui`.
     on_grip: std::rc::Rc<Cell<bool>>,
     /// Whether a problem mark was clicked this frame, so the click is
@@ -505,6 +513,7 @@ impl Rows {
         let is_selected = self.selected == Some(node);
         let menu_pick = self.menu_pick.clone();
         let over_grip = self.on_grip.clone();
+        let searched = self.searched;
         let mark_clicked = self.mark_clicked.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
@@ -606,19 +615,25 @@ impl Rows {
                 let square = egui::Align2::RIGHT_CENTER.align_size_within_rect(square, rect);
                 // Sensed as the press beside a button is (`layout.md`).
                 let reach = egui::vec2(ui.style().interaction.interact_radius, 0.0);
-                let grip = ui
-                    .interact(
-                        square.expand2(reach),
-                        ui.make_persistent_id(("tree-row-grip", node)),
-                        egui::Sense::hover(),
-                    )
-                    .on_hover_cursor(egui::CursorIcon::Grab);
+                let grip = ui.interact(
+                    square.expand2(reach),
+                    ui.make_persistent_id(("tree-row-grip", node)),
+                    egui::Sense::hover(),
+                );
+                let weak = ui.visuals().weak_text_color();
+                let (grip, color, tip) = if searched {
+                    let off = weak.gamma_multiply(ui.visuals().disabled_alpha());
+                    (grip, off, "Clear the search to move actions")
+                } else {
+                    let grip = grip.on_hover_cursor(egui::CursorIcon::Grab);
+                    (grip, weak, "Drag to move")
+                };
                 let dots = ActionIconSpec::Glyph(glyph::DOTS_SIX_VERTICAL);
-                icon::paint(ui.painter(), square, &dots, ui.visuals().weak_text_color());
-                super::labeled(&grip, egui::Role::Label, true, "Drag to move");
-                crate::surface::tip(ui, &grip, "Drag to move");
+                icon::paint(ui.painter(), square, &dots, color);
+                super::labeled(&grip, egui::Role::Label, !searched, tip);
+                crate::surface::tip(ui, &grip, tip);
                 on_grip = grip.contains_pointer();
-                over_grip.set(over_grip.get() || on_grip);
+                over_grip.set(over_grip.get() || (on_grip && !searched));
             }
             // The row's context menu (`action-tree.md`): a
             // secondary click in the row, or Shift+F10 on the
@@ -1518,6 +1533,8 @@ fn paint_mark(ui: &egui::Ui, part: f32, color: egui::Color32) {
 /// The action tree's rows and what colours them.
 pub(crate) struct TreeShown<'a> {
     pub rows: &'a [TreeRow],
+    /// They are only what a search found.
+    pub searched: bool,
     /// The selected rows, the one whose form shows first.
     pub selected: &'a [TreeNode],
     pub known: &'a sqyre_domain::KnownVariableNames,
@@ -1538,6 +1555,7 @@ pub(crate) fn tree_view(
 ) -> TreeOutcome {
     let TreeShown {
         rows,
+        searched,
         selected,
         known,
         run,
@@ -1568,6 +1586,7 @@ pub(crate) fn tree_view(
         selected: selected.first().copied(),
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
         blocked: commands.and_then(|commands| commands.blocked),
+        searched,
         on_grip: std::rc::Rc::new(Cell::new(false)),
         mark_clicked: std::rc::Rc::new(Cell::new(false)),
         program_icons,
@@ -1579,7 +1598,7 @@ pub(crate) fn tree_view(
             depth: row.depth,
             is_dir: row.is_dir,
             selectable: !row.is_root(),
-            open: row.is_root().then_some(true),
+            open: (row.is_root() || searched).then_some(true),
             hidden: row.is_root(),
             continues: row.continues(),
             nesting: Nesting::Guide(action_fill(
@@ -1592,8 +1611,14 @@ pub(crate) fn tree_view(
         .collect();
     let mut state =
         TreeViewState::<TreeNode>::load(ui, ui.make_persistent_id(path)).unwrap_or_default();
-    if let Some(target) = rest.cx.problem_cue().as_ref().and_then(TreeNode::at) {
-        open_over(&mut state, &shell_rows, &target);
+    let cue = rest.cx.problem_cue().as_ref().and_then(TreeNode::at);
+    // One selected elsewhere, as in a search's rows, is scrolled to.
+    let main = selected.first().copied();
+    let main = main.filter(|main| !state.selected().contains(main));
+    if cue.is_some() || main.is_some() {
+        for target in cue.iter().chain(&main) {
+            open_over(&mut state, &shell_rows, target);
+        }
         state.clone().store(ui, ui.make_persistent_id(path));
     }
     let shown = visible_rows(&shell_rows, &|row| row.is_open(&state));
@@ -1713,7 +1738,7 @@ pub(crate) fn tree_view(
             }
         })
     });
-    outcome.nudge = move_down.filter(|_| !selected.is_empty());
+    outcome.nudge = move_down.filter(|_| !searched && !selected.is_empty());
     outcome
 }
 
@@ -1726,11 +1751,17 @@ fn open_over<Id: Clone + Eq + std::hash::Hash + std::fmt::Debug>(
     let Some(index) = rows.iter().position(|row| &row.id == target) else {
         return;
     };
-    let mut depth = rows[index].depth;
+    let mut under = &rows[index];
     for row in rows[..index].iter().rev() {
-        if row.depth < depth && row.is_dir {
+        // One that goes on from a dir at its level is closed with it.
+        let hides = if under.continues {
+            row.depth == under.depth
+        } else {
+            row.depth < under.depth
+        };
+        if hides && row.is_dir {
             state.set_openness(row.id.clone(), true);
-            depth = row.depth;
+            under = row;
         }
     }
 }

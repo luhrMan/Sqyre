@@ -657,10 +657,23 @@ pub fn broken_path() -> Path {
     Path::root().child(Segment::Field("broken"))
 }
 
+/// The control that is the action tree's search.
+pub const TREE_SEARCH: &str = "tree-search";
+
+/// The search over the action tree (`action-tree.md`).
+pub struct TreeSearchView<'a> {
+    pub query: &'a mut String,
+    /// The names of all the macro's actions, for the search to suggest.
+    pub names: &'a [String],
+    /// The tree's rows are only what it found.
+    pub searched: bool,
+}
+
 /// Centre: the selected macro's action tree and its toolbar — or, for a
 /// macro that does not load, why not and its one command.
 pub struct MacroCenterView<'a> {
     pub rows: &'a [TreeRow],
+    pub search: TreeSearchView<'a>,
     /// The selected rows, the form's first.
     pub selected_rows: Vec<TreeNode>,
     /// What a run of this macro highlights.
@@ -883,27 +896,8 @@ fn show_templates(cx: &mut ShowCx<'_>, templates: &[DescribedOption]) {
     }
 }
 
-/// The button at `path` and, while it is `open`, its popup. A press on a
-/// closed one asks to open the surface at `surface`. Returns whether an open
-/// one stays open.
-fn popup_button(
-    cx: &mut ShowCx<'_>,
-    path: &Path,
-    surface: &Path,
-    (icon, label, kind): (ActionIconSpec, &str, ButtonKind),
-    open: bool,
-    contents: impl FnOnce(&mut ShowCx<'_>),
-) -> bool {
-    let mut now = open;
-    cx.popup_button(path, icon, label, kind, &mut now, contents);
-    if now && !open {
-        cx.intent(Intent::Open(surface.clone()));
-    }
-    now && open
-}
-
-/// The popups on the action tree's bottom toolbar (`shell.md`), at
-/// most one open.
+/// The popups of the action tree's search and of its bottom toolbar
+/// (`shell.md`), at most one open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreePopup {
     AddAction,
@@ -967,25 +961,21 @@ impl TreePopup {
         })
     }
 
-    fn kind(self) -> ButtonKind {
-        match self {
-            TreePopup::AddAction | TreePopup::AddActionAtEnd => ButtonKind::Create,
-            TreePopup::Delays | TreePopup::Hotkey | TreePopup::Tags => ButtonKind::Neutral,
-        }
-    }
-
-    /// The button at `path` and, while it is the `open` one, its popup.
+    /// What `show` shows: this popup's button and, while it is the `open`
+    /// one, the popup. A press on a closed one asks to open it.
     fn show(
         self,
         cx: &mut ShowCx<'_>,
-        path: &Path,
         open: &mut Option<TreePopup>,
-        contents: impl FnOnce(&mut ShowCx<'_>),
+        show: impl FnOnce(&mut ShowCx<'_>, &mut bool),
     ) {
         let was = *open == Some(self);
-        let button = (self.icon(), self.label(), self.kind());
-        let stays = popup_button(cx, path, &self.path(), button, was, contents);
-        if was && !stays {
+        let mut now = was;
+        show(cx, &mut now);
+        if now && !was {
+            cx.intent(Intent::Open(self.path()));
+        }
+        if was && !now {
             *open = None;
         }
     }
@@ -1002,6 +992,44 @@ pub(crate) fn show_recording(cx: &mut ShowCx<'_>, events: usize) {
     if cx.recorder_prompt(&format!("Recording… {events} events captured")) {
         let path = cx.child_path(Segment::Field("record-stop"));
         cx.intent(Intent::Edited(path));
+    }
+}
+
+impl MacroCenterView<'_> {
+    /// The search over the tree, with Add action at its right end.
+    fn show_search(&mut self, cx: &mut ShowCx<'_>) {
+        let popup = &mut *self.popup;
+        let adding = if *popup == Some(TreePopup::AddActionAtEnd) {
+            TreePopup::AddActionAtEnd
+        } else {
+            TreePopup::AddAction
+        };
+        let base = match self.selected_rows.first() {
+            Some(row) if adding == TreePopup::AddAction => row.path(),
+            _ => self.macro_path.clone(),
+        };
+        let names = RefOption::named(self.search.names);
+        let query = &mut *self.search.query;
+        let path = cx.child_path(Segment::Field("add-action"));
+        let mut picked = false;
+        let mut changed = false;
+        adding.show(cx, popup, |cx, open| {
+            let add = (&path, adding.icon(), adding.label());
+            changed = cx.search_with_popup(("actions", &names), query, add, open, |cx| {
+                if let Some(action_type) = cx.action_type_picker() {
+                    let path = base.child(Segment::Named(action_type.label()));
+                    cx.intent(Intent::Run(path, Command::New));
+                    picked = true;
+                }
+            });
+        });
+        if picked {
+            *popup = None;
+        }
+        if changed {
+            let path = cx.child_path(Segment::Field(TREE_SEARCH));
+            cx.intent(Intent::Edited(path));
+        }
     }
 }
 
@@ -1042,30 +1070,9 @@ impl View for MacroCenterView<'_> {
             let popup = &mut *self.popup;
             let meta = &mut self.meta;
             let dirty = self.meta_dirty;
-            let adding = if *popup == Some(TreePopup::AddActionAtEnd) {
-                TreePopup::AddActionAtEnd
-            } else {
-                TreePopup::AddAction
-            };
-            let base = match self.selected_rows.first() {
-                Some(row) if adding == TreePopup::AddAction => row.path(),
-                _ => macro_path.clone(),
-            };
             cx.panel_foot(Segment::Field("tree-actions"), |cx| {
                 // Scrolls sideways where the panel is too narrow.
                 cx.horizontal_scrolled(|cx| {
-                    let mut picked = false;
-                    let add = cx.child_path(Segment::Field("add-action"));
-                    adding.show(cx, &add, popup, |cx| {
-                        if let Some(action_type) = cx.action_type_picker() {
-                            let path = base.child(Segment::Named(action_type.label()));
-                            cx.intent(Intent::Run(path, Command::New));
-                            picked = true;
-                        }
-                    });
-                    if picked {
-                        *popup = None;
-                    }
                     if cx.record_button("Record", true, "") {
                         let path = cx.child_path(Segment::Field("record-start"));
                         cx.intent(Intent::Edited(path));
@@ -1074,16 +1081,30 @@ impl View for MacroCenterView<'_> {
                         cx.space_before_last(TreePopup::SETTINGS.len());
                         for (setting, section) in TreePopup::SETTINGS {
                             let id = macro_settings_path().child(Segment::Named(section));
-                            setting.show(cx, &id, popup, |cx| {
-                                cx.form_section(&mut draft.value, section);
-                                cx.update_strip(&macro_path, "macro", dirty);
+                            let (icon, label) = (setting.icon(), setting.label());
+                            setting.show(cx, popup, |cx, open| {
+                                cx.popup_button(
+                                    &id,
+                                    icon,
+                                    label,
+                                    ButtonKind::Neutral,
+                                    open,
+                                    |cx| {
+                                        cx.form_section(&mut draft.value, section);
+                                        cx.update_strip(&macro_path, "macro", dirty);
+                                    },
+                                );
                             });
                         }
                     }
                 });
             });
+            self.show_search(cx);
+            if self.search.searched && self.rows.is_empty() {
+                cx.empty_list(self.search.query, "");
+            }
         }
-        let rows = self.rows;
+        let (rows, searched) = (self.rows, self.search.searched);
         let commands = (!macro_path.is_root()).then(|| TreeCommands {
             blocked: (!self.may_change).then_some(super::CHANGE_BLOCKED),
             steps: super::history_steps(&self.undo)
@@ -1091,7 +1112,13 @@ impl View for MacroCenterView<'_> {
                 .filter_map(|(step, does)| Some((step, does?)))
                 .collect(),
         });
-        let outcome = cx.tree_view(rows, &self.selected_rows, &self.run, commands.as_ref());
+        let outcome = cx.tree_view(
+            rows,
+            searched,
+            &self.selected_rows,
+            &self.run,
+            commands.as_ref(),
+        );
         if outcome.cleared {
             cx.intent(Intent::SelectRows(Vec::new()));
         } else {

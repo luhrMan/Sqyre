@@ -1409,18 +1409,62 @@ impl<'a> ShowCx<'a> {
         open: &mut bool,
         contents: impl FnOnce(&mut ShowCx<'_>),
     ) {
-        let (ui, mut rest) = self.split();
-        let color = kind.color(ui, rest.theme);
-        let anchor =
-            widgets::toggle_response(ui, widgets::RowIcon::Spec(icon), label, color, *open);
+        let color = kind.color(self.ui, self.theme);
+        let icon = widgets::RowIcon::Spec(icon);
+        let anchor = widgets::toggle_response(self.ui, icon, label, color, *open);
+        self.popup_from(&anchor, path, open, contents);
+    }
+
+    /// The popup at `path` of the button `anchor`, a click on which toggles
+    /// `open`.
+    fn popup_from(
+        &mut self,
+        anchor: &egui::Response,
+        path: &Path,
+        open: &mut bool,
+        contents: impl FnOnce(&mut ShowCx<'_>),
+    ) {
         if anchor.clicked() {
             *open = !*open;
         }
+        let (ui, mut rest) = self.split();
         let id = ui.make_persistent_id(path);
-        crate::surface::Surface::form(id, &anchor, open).show(ui, |ui| {
+        crate::surface::Surface::form(id, anchor, open).show(ui, |ui| {
             let path = path.clone();
             contents(&mut rest.at(ui, path));
         });
+    }
+
+    /// The search of `list`, which keeps the one order it has
+    /// (`action-tree.md`), with a [`Self::popup_button`] that adds to it at
+    /// the field's right end. What is typed is completed from `names`.
+    /// Returns whether the query changed.
+    pub fn search_with_popup(
+        &mut self,
+        (list, names): (&str, &[RefOption]),
+        query: &mut String,
+        (path, icon, label): (&Path, ActionIconSpec, &str),
+        open: &mut bool,
+        contents: impl FnOnce(&mut ShowCx<'_>),
+    ) -> bool {
+        let (ui, mut rest) = self.split();
+        let color = crate::widgets::ButtonKind::Create.color(ui, rest.theme);
+        let is_open = *open;
+        let mut anchor = None;
+        let mut add = |ui: &mut egui::Ui, _: &str| {
+            let icon = widgets::RowIcon::Spec(icon.clone());
+            anchor = Some(widgets::toggle_response(ui, icon, label, color, is_open));
+        };
+        let changed = layout::centred_row(ui, |ui| {
+            let width = ui.available_width();
+            let add: Option<&mut widgets::list::ShowAdd<'_>> = Some(&mut add);
+            widgets::list::page_search_field(ui, &mut rest, (list, names), query, None, add, width)
+                .changed
+        });
+        if let Some(anchor) = anchor {
+            self.popup_from(&anchor, path, open, contents);
+        }
+        changed
     }
 
     /// Horizontal space between button clusters (a toolbar's
@@ -1441,7 +1485,7 @@ impl<'a> ShowCx<'a> {
     }
 
     /// Pinned foot space for this panel (`layout.md`): a button
-    /// area (view switches, the tree's add/record) that stays
+    /// area (view switches, the tree's Record) that stays
     /// visible while the panel's content scrolls above it. Show
     /// it before the scrolling content; egui's bottom panel
     /// reserves its height first.
@@ -2453,7 +2497,8 @@ impl<'a> ShowCx<'a> {
             open_now || escape_clear,
         )
         .show(ui, |ui| {
-            let field = widgets::list::search_field(ui, rest.theme, "commands", query, sort, None);
+            let field =
+                widgets::list::search_field(ui, rest.theme, "commands", query, Some(sort), None);
             let editor = field.editor;
             if open_now || field.sorted || ui.memory(|memory| memory.focused().is_none()) {
                 editor.request_focus();
@@ -2664,20 +2709,28 @@ impl<'a> ShowCx<'a> {
     /// The action tree over `rows` (app-cached, in pre-order),
     /// scrolled in its own area and keyed by this node's path.
     /// `commands` is what its menus may do to the macro shown; none
-    /// while there is no macro.
+    /// while there is no macro. `searched` says that `rows` are only what a
+    /// search found: they are all open, and none moves.
     pub fn tree_view(
         &mut self,
         rows: &[widgets::tree::TreeRow],
+        searched: bool,
         selected: &[widgets::tree::TreeNode],
         run: &sqyre_ports::HighlightSnapshot,
         commands: Option<&widgets::tree::TreeCommands>,
     ) -> widgets::tree::TreeOutcome {
-        let path = self.path.clone();
+        // Which rows are open in the whole tree outlasts a search.
+        let path = if searched {
+            self.child_path(Segment::Field("found"))
+        } else {
+            self.path.clone()
+        };
         let known = self.known_variables();
         let (ui, mut rest) = self.split();
         ui.push_id(path.clone(), |ui| {
             let tree = widgets::tree::TreeShown {
                 rows,
+                searched,
                 selected,
                 known: &known,
                 run,

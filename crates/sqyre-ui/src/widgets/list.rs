@@ -562,8 +562,8 @@ fn sort_menu(ui: &mut egui::Ui, list: &str, sort: &mut dyn WireEnum) -> bool {
 pub(crate) type ShowAdd<'a> = dyn FnMut(&mut egui::Ui, &str) + 'a;
 
 /// The one search field (`lists.md`, `layout.md`): a bordered
-/// pair with the magnifier, which sorts, inside at the left and
-/// the clear button inside at the right. The clear slot is always
+/// pair with the magnifier, which sorts where there is a `sort`, inside at
+/// the left and the clear button inside at the right. The clear slot is always
 /// reserved, so appearing or clearing never resizes the field. After it, at
 /// the field's right end, stands the button that `add` shows for what is
 /// typed, if any.
@@ -572,7 +572,7 @@ pub(crate) fn search_field(
     theme: &Theme,
     list: &str,
     query: &mut String,
-    sort: &mut dyn WireEnum,
+    sort: Option<&mut dyn WireEnum>,
     add: Option<&mut ShowAdd<'_>>,
 ) -> SearchField {
     let buttons = search_field_buttons(add.is_some());
@@ -581,7 +581,14 @@ pub(crate) fn search_field(
     let mut response = None;
     super::pair_frame_with(ui, theme, buttons, |ui| {
         crate::layout::centred_row(ui, |ui| {
-            sorted = sort_menu(ui, list, sort);
+            match sort {
+                Some(sort) => sorted = sort_menu(ui, list, sort),
+                None => {
+                    let icon = ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS);
+                    let color = ui.visuals().weak_text_color();
+                    super::icon::action_icon(ui, &icon, sqyre_theme::Size::Icon.into(), color);
+                }
+            }
             super::row_separator(ui, theme);
             let editor = super::singleline_frameless_hinted_response(
                 ui,
@@ -639,6 +646,65 @@ pub(crate) fn slash_pressed(ui: &egui::Ui) -> bool {
     !ui.ctx().text_edit_focused() && ui.input(|i| i.key_pressed(egui::Key::Slash))
 }
 
+/// The [`search_field`] of `list`, `width` wide, in a page rather than a
+/// popup: Esc clears it, and what is typed is completed from `names`, those
+/// of the whole list.
+pub(crate) fn page_search_field(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    (list, names): (&str, &[RefOption]),
+    query: &mut String,
+    sort: Option<&mut dyn WireEnum>,
+    add: Option<&mut ShowAdd<'_>>,
+    width: f32,
+) -> PageSearch {
+    // Last frame's focus, kept in egui memory: egui surrenders
+    // a focused field's focus on Esc before the frame paints,
+    // so only the previous frame still knows this field held
+    // the keyboard when the Esc press lands.
+    let focus_key = ui.make_persistent_id(("search-row-focus", list));
+    let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    let theme = rest.theme;
+    let field = ui.allocate_ui(size, |ui| search_field(ui, theme, list, query, sort, add));
+    let field = field.inner;
+    let editor = field.editor;
+    let mut changed = field.cleared || field.sorted || editor.changed();
+    // Esc clears a typed query (surfaces.md, as the palette's
+    // field does): while this field holds the keyboard the
+    // press is this row's, taken so no other surface acts on
+    // it this frame; with the query already empty it falls
+    // through to the shell's next step.
+    if was_focused == Some(editor.id)
+        && !query.is_empty()
+        && ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape))
+    {
+        query.clear();
+        changed = true;
+    }
+    super::temp::set_temp_state(ui.ctx(), focus_key, editor.has_focus().then_some(editor.id));
+    if super::combo::name_completion_menu(
+        ui,
+        rest,
+        &editor,
+        query,
+        (0, names),
+        sqyre_domain::NameKey::of,
+        |_| true,
+    ) {
+        changed = true;
+        editor.request_focus();
+    }
+    PageSearch { editor, changed }
+}
+
+/// What a [`page_search_field`] did this frame.
+pub(crate) struct PageSearch {
+    editor: egui::Response,
+    /// The query or the sort changed.
+    pub(crate) changed: bool,
+}
+
 /// The search row at a list's top (lists.md): the bordered
 /// search field, whose magnifier sorts and which ends in `New` when
 /// `show_new`, then expand or collapse all when the list is grouped
@@ -669,65 +735,22 @@ pub(crate) fn search_row(
         // Bound the pair by the trailing button actually shown
         // beside it, so the row can never grow the panel past
         // its edge (the slice's clipping lesson).
-        // Last frame's focus, kept in egui memory: egui surrenders
-        // a focused field's focus on Esc before the frame paints,
-        // so only the previous frame still knows this field held
-        // the keyboard when the Esc press lands.
-        let focus_key = ui.make_persistent_id(("search-row-focus", list));
-        let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
         let new = format!("New {list}");
         let mut new_clicked = false;
         let mut add = |ui: &mut egui::Ui, _: &str| {
             new_clicked = add_button(ui, theme, &new, Ok(&new));
         };
+        let add: Option<&mut ShowAdd<'_>> = if show_new { Some(&mut add) } else { None };
         let width = super::elide::room_before(ui, beside).max(0.0);
-        let size = egui::vec2(width, ui.spacing().interact_size.y);
-        let field = ui.allocate_ui(size, |ui| {
-            let add: Option<&mut ShowAdd<'_>> = if show_new { Some(&mut add) } else { None };
-            search_field(ui, theme, list, query, sort, add)
-        });
-        let field = field.inner;
+        let field = page_search_field(ui, rest, (list, names), query, Some(sort), add, width);
         outcome.new_clicked = new_clicked;
-        let response = field.editor;
-        outcome.changed = field.cleared || field.sorted;
+        outcome.changed = field.changed;
         // `/` focuses this search unless another field has focus
         // (surfaces.md).
         let asked = search_asked_id(list);
         if slash_pressed(ui) || super::temp::temp_state(ui.ctx(), asked) {
             super::temp::set_temp_state(ui.ctx(), asked, false);
-            response.request_focus();
-        }
-        if response.changed() {
-            outcome.changed = true;
-        }
-        // Esc clears a typed query (surfaces.md, as the palette's
-        // field does): while this field holds the keyboard the
-        // press is this row's, taken so no other surface acts on
-        // it this frame; with the query already empty it falls
-        // through to the shell's next step.
-        if was_focused == Some(response.id)
-            && !query.is_empty()
-            && ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape))
-        {
-            query.clear();
-            outcome.changed = true;
-        }
-        super::temp::set_temp_state(
-            ui.ctx(),
-            focus_key,
-            response.has_focus().then_some(response.id),
-        );
-        if super::combo::name_completion_menu(
-            ui,
-            rest,
-            &response,
-            query,
-            (0, names),
-            sqyre_domain::NameKey::of,
-            |_| true,
-        ) {
-            outcome.changed = true;
-            response.request_focus();
+            field.editor.request_focus();
         }
         if let Some(any_collapsed) = any_collapsed.filter(|_| !under) {
             outcome.expand_clicked = expand_button(ui, any_collapsed);

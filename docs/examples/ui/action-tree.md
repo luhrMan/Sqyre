@@ -20,6 +20,14 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
+### Search
+
+- A search stands over the tree, with Add action's **+** last inside it, and stays there while the tree scrolls. It shows the actions it finds, each with the actions and Else that hold it, all open; what a found action holds shows only if it is found too. Nothing found says so ([lists.md](lists.md#filter)).
+- It finds an action by its name or its type, as every list is filtered, and by any text its pills or its tooltip's values hold, its items and variables among them. The names of its fields find nothing. An action inside a hidden Else has no row and is not found.
+- It has no orders to pick: the tree is in the order it runs.
+- While it holds a query no action moves, by its grip or by Alt+↑/↓: the grips are dimmed, and their tooltip says to clear the search. What was selected stays selected, found or not.
+- Clearing it, by its X or Esc, brings the whole tree back with the rows open that were, and scrolls to the action selected meanwhile, opening what hides it. Selecting another macro, adding or pasting an action, and going to an action it leaves out end it too.
+
 ### Several actions
 
 - Ctrl (Cmd) with a click adds an action to the selection or takes it out, and Shift with a click or an arrow selects a range. The form stays on its action while that is still selected.
@@ -60,6 +68,25 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - While Smooth is on, Mouse Move's smooth low is at most its smooth high; a glide with low above high is reported on the low field and the macro does not run until it is fixed. While Smooth is off, neither is checked.
 
 ## Examples
+
+### Search
+
+- the one where "barley", then "rope", is searched, the one in a Loop in an If and the other in that If's Else → each shows with just the If and the Loop, or the If and the Else, around it
+  `Test: crates/sqyre-app/src/macros/actions/search/tests.rs::a_match_shows_with_the_actions_that_hold_it`
+- the one where a Loop is found by its name → the actions in it are left out, and it has no arrow
+  `Test: crates/sqyre-app/src/macros/actions/search/tests.rs::a_found_action_does_not_bring_what_it_holds`
+- the one where an Image Search is searched by its type, an item and a variable, then by "tolerance", a field it has → the first three find it and the last does not
+  `Test: crates/sqyre-app/src/macros/actions/search/tests.rs::a_search_reads_what_a_row_shows_but_not_its_fields_names`
+- the one where "drop all" is typed, Esc is pressed, and "zzz" is typed → three rows, then the whole tree, then "No match"
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::searching_the_tree_shows_what_it_finds`
+- the one where the last of two actions found is dragged over the first → nothing moves, and once the search is cleared it does
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::no_action_moves_while_the_tree_is_searched`
+- the one where an If is closed, the action in its Else is picked in a search, and the search is cleared → the If is open and that action is selected
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_cleared_search_opens_what_hides_the_action_picked_in_it`
+- the one where the tree is searched and an action is added, one the search leaves out is gone to, or another macro is selected → the search ends; going to one it found keeps it
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_search_of_the_tree_ends_for_what_it_leaves_out`
+
+### The tree
 
 - the one where an action's name is clicked in the tree → the action is selected and its form shows, and no row stands for the root  
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::clicking_an_actions_name_selects_it`

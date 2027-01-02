@@ -61,6 +61,7 @@ impl<'a> Shown<'a> {
             list: self.list,
             center: MacroCenterView {
                 rows: self.rows,
+                search: self.search,
                 selected_rows: self.selected_rows,
                 run: around.run,
                 macro_path: path.unwrap_or_default(),

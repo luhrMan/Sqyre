@@ -136,7 +136,7 @@ pub(crate) fn searched<T, S: PartialEq>(
         .as_mut()
         .map(|show| show as &mut super::list::ShowAdd<'_>);
     let (query, sort) = (&mut search.query, &mut search.sort);
-    let field = super::list::search_field(ui, theme, of.list, query, sort, show_add);
+    let field = super::list::search_field(ui, theme, of.list, query, Some(sort), show_add);
     let editor = field.editor;
     if editor.changed() || field.cleared || field.sorted {
         found = find(&search.query, search.sort);
