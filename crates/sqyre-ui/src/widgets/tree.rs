@@ -804,7 +804,8 @@ pub(super) fn paint_badge(
 /// How an open dir shows which rows it holds (`lists.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Nesting {
-    /// A line in this colour, branching to each row directly inside.
+    /// A line in this colour, with a branch in its own colour to each row
+    /// directly inside.
     Guide(Color),
     /// A block of this tint behind the dir and all it holds. Blocks lie on
     /// the blocks around them, so each level is a step stronger.
@@ -833,7 +834,8 @@ pub(crate) struct ShellRow<Id> {
     /// level (an action's Else): it is hidden while that one is closed,
     /// and that one's guide runs down to it.
     pub continues: bool,
-    /// Dirs only: how it shows what it holds.
+    /// How a dir shows what it holds. Its colour is also that of the branch
+    /// that reaches the row, dir or not.
     pub nesting: Nesting,
 }
 
@@ -1267,9 +1269,17 @@ struct Guide {
     selected: bool,
     /// The line of the row that goes on from this one, at its level.
     continued: Option<usize>,
-    /// Each row directly inside: its line, and whether it leads with
-    /// an arrow of its own.
-    branches: Vec<(usize, bool)>,
+    /// The branch to each row directly inside.
+    branches: Vec<Branch>,
+}
+
+/// What a guide's branch to one row needs of that row.
+#[derive(Debug, PartialEq)]
+struct Branch {
+    line: usize,
+    /// The row leads with an arrow of its own.
+    has_arrow: bool,
+    nesting: Nesting,
 }
 
 /// The guides of the `shown` rows (indices into `rows`).
@@ -1289,7 +1299,11 @@ fn guides<Id: PartialEq>(
             guides[before].continued = Some(line);
             Some(before)
         } else if let Some(&(_, holder)) = around.last() {
-            guides[holder].branches.push((line, row.is_dir));
+            guides[holder].branches.push(Branch {
+                line,
+                has_arrow: row.is_dir,
+                nesting: row.nesting,
+            });
             Some(holder)
         } else {
             None
@@ -1354,29 +1368,33 @@ fn paint_guides(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]
         let top = middle(guide.line) + arrow / 2.0;
         let bottom = match (guide.continued, guide.branches.last()) {
             (Some(line), _) => middle(line) - arrow / 2.0,
-            (None, Some(&(line, _))) => middle(line),
+            (None, Some(last)) => middle(last.line),
             (None, None) => top,
         };
         if bottom < clip.top() || top > clip.bottom() {
             continue;
         }
-        let (width, color) = if guide.selected {
-            (Line::Focus, hue.guide_selected())
-        } else {
-            (Line::Mark, hue.guide())
+        let stroke = |hue: Color| {
+            let (width, color) = if guide.selected {
+                (Line::Focus, hue.guide_selected())
+            } else {
+                (Line::Mark, hue.guide())
+            };
+            pen.stroke(Points::from(width), to_egui_color(color))
         };
-        let stroke = pen.stroke(Points::from(width), to_egui_color(color));
-        pen.segment([egui::pos2(x, top), egui::pos2(x, bottom)], stroke);
-        for &(line, has_arrow) in &guide.branches {
-            let y = middle(line);
+        for branch in &guide.branches {
+            let y = middle(branch.line);
             if !clip.y_range().contains(y) {
                 continue;
             }
             // A row with no arrow leaves its place empty: the branch
             // crosses it to reach the row.
-            let row = left(guide.level + 1) + if has_arrow { 0.0 } else { arrow };
-            pen.segment([egui::pos2(x, y), egui::pos2(row, y)], stroke);
+            let row = left(guide.level + 1) + if branch.has_arrow { 0.0 } else { arrow };
+            let (Nesting::Guide(hue) | Nesting::Block(hue)) = branch.nesting;
+            pen.segment([egui::pos2(x, y), egui::pos2(row, y)], stroke(hue));
         }
+        // Over the branches, so that their colours do not cut into it.
+        pen.segment([egui::pos2(x, top), egui::pos2(x, bottom)], stroke(hue));
     }
 }
 
@@ -1862,7 +1880,8 @@ mod tests {
 
     #[test]
     fn an_actions_guide_runs_on_to_its_else() {
-        let guides = guides_of(&nested_with_else(true), "else");
+        let rows = nested_with_else(true);
+        let guides = guides_of(&rows, "else");
         let lines: Vec<_> = guides
             .iter()
             .map(|guide| (guide.line, guide.level, guide.continued, guide.selected))
@@ -1875,9 +1894,13 @@ mod tests {
                 (4, 1, None, false),
             ]
         );
-        assert_eq!(guides[0].branches, [(1, true), (6, false)], "not the Else");
-        assert_eq!(guides[1].branches, [(2, false), (3, false)]);
-        assert_eq!(guides[2].branches, [(5, false)]);
+        assert_eq!(
+            guides[0].branches,
+            [branch(&rows, 1), branch(&rows, 6)],
+            "not the Else"
+        );
+        assert_eq!(guides[1].branches, [branch(&rows, 2), branch(&rows, 3)]);
+        assert_eq!(guides[2].branches, [branch(&rows, 5)]);
     }
 
     #[test]
@@ -1958,6 +1981,32 @@ mod tests {
         guides(rows, &shown, Some(&selected))
     }
 
+    /// The branch to the row on `line`, in that row's own colour. All of
+    /// `rows` but the hidden root are shown.
+    fn branch(rows: &[ShellRow<&'static str>], line: usize) -> Branch {
+        let row = &rows[line + 1];
+        Branch {
+            line,
+            has_arrow: row.is_dir,
+            nesting: row.nesting,
+        }
+    }
+
+    #[test]
+    fn a_branch_is_in_the_colour_of_the_row_it_reaches() {
+        let pastels = Theme::brand().palette().action_pastels;
+        let guides = guides_of(&nested(true), "set");
+        assert_eq!(guides[0].nesting, Nesting::Guide(pastels.control_flow));
+        let hues: Vec<_> = guides[0].branches.iter().map(|to| to.nesting).collect();
+        assert_eq!(
+            hues,
+            [
+                Nesting::Guide(pastels.detection),
+                Nesting::Guide(pastels.control_flow),
+            ]
+        );
+    }
+
     #[test]
     fn a_guide_branches_to_the_rows_directly_inside() {
         let rows = nested(true);
@@ -1971,7 +2020,7 @@ mod tests {
                     nesting: rows[1].nesting,
                     selected: false,
                     continued: None,
-                    branches: vec![(1, true), (4, false)],
+                    branches: vec![branch(&rows, 1), branch(&rows, 4)],
                 },
                 Guide {
                     line: 1,
@@ -1980,7 +2029,7 @@ mod tests {
                     nesting: rows[2].nesting,
                     selected: true,
                     continued: None,
-                    branches: vec![(2, false), (3, false)],
+                    branches: vec![branch(&rows, 2), branch(&rows, 3)],
                 },
             ]
         );
@@ -1991,7 +2040,11 @@ mod tests {
         let rows = nested(false);
         let guides = guides_of(&rows, "set");
         assert_eq!(guides.len(), 1);
-        assert_eq!(guides[0].branches, [(1, true), (2, false)]);
+        let [search, set] = guides[0].branches.as_slice() else {
+            panic!("the loop branches to the search and the set");
+        };
+        assert_eq!((search.line, search.has_arrow), (1, true));
+        assert_eq!((set.line, set.has_arrow), (2, false));
         assert!(guides[0].selected);
     }
 
