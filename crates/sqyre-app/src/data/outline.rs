@@ -62,7 +62,7 @@ pub(super) fn places_of(
                 .filter_map(|place| place_rect(library, &place, &ctx))
                 .collect();
         }
-        DataSelection::Item(_) | DataSelection::Mask(_) => None,
+        DataSelection::Item(_) | DataSelection::MousePath(_) | DataSelection::Mask(_) => None,
     };
     place.into_iter().collect()
 }

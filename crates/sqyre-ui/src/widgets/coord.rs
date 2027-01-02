@@ -9,11 +9,12 @@
 //! widget state ([`super::temp`]).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use sqyre_domain::{
-    cell_containing, grid_cell_rect, kind, CellSelection, EntityName, MonitorSlot, NameKey, Point,
-    ScalarValue, SearchArea,
+    cell_containing, grid_cell_rect, kind, CellSelection, EntityName, MonitorSlot, NameKey,
+    PathStep, Point, ScalarValue, SearchArea,
 };
 use sqyre_ports::ImageBuf;
 use sqyre_theme::{Blink, Line, Marker, Picture, Radius, Theme};
@@ -106,6 +107,7 @@ pub struct PointGeometry {
 pub struct CoordGeometries {
     areas: HashMap<(NameKey, NameKey), AreaGeometry>,
     points: HashMap<(NameKey, NameKey), PointGeometry>,
+    paths: HashMap<(NameKey, NameKey), Arc<[PathStep]>>,
 }
 
 impl CoordGeometries {
@@ -131,6 +133,20 @@ impl CoordGeometries {
     ) {
         self.points
             .insert((program.key().clone(), point.key().clone()), geometry);
+    }
+
+    pub fn insert_path(
+        &mut self,
+        program: &EntityName<kind::Program>,
+        path: &EntityName<kind::MousePath>,
+        steps: Arc<[PathStep]>,
+    ) {
+        self.paths
+            .insert((program.key().clone(), path.key().clone()), steps);
+    }
+
+    pub(crate) fn path(&self, program: &NameKey, name: &NameKey) -> Option<&Arc<[PathStep]>> {
+        self.paths.get(&(program.clone(), name.clone()))
     }
 
     pub(crate) fn area(&self, program: &NameKey, name: &NameKey) -> Option<&AreaGeometry> {

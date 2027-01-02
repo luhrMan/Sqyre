@@ -941,6 +941,7 @@ fn the_editor_tabs_count_what_the_selected_program_has() {
             (DataTab::Masks, 0),
             (DataTab::Points, 0),
             (DataTab::SearchAreas, 0),
+            (DataTab::MousePaths, 0),
             (DataTab::Atlases, 0),
             (DataTab::OverlayButtons, 0),
         ]

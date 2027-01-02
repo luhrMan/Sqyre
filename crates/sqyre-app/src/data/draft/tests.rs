@@ -389,6 +389,14 @@ fn edit(draft: &mut DataDraft) {
         DataDraft::Item(open) => open.draft.value.tags = vec![TagName::new("ore")],
         DataDraft::Point(open) => open.draft.value.x = ScalarValue::Int(7),
         DataDraft::SearchArea(open) => open.draft.value.right_x = ScalarValue::Int(70),
+        DataDraft::MousePath(open) => {
+            let step = sqyre_domain::PathStep {
+                ms: 8,
+                dx: 3,
+                dy: 1,
+            };
+            open.draft.value.track = Ok([step].into());
+        }
         DataDraft::Mask(open) => open.draft.value.shape = sqyre_domain::MaskShape::Circle,
         DataDraft::Atlas(open) => open.draft.value.members[0].enabled = false,
         DataDraft::OverlayButton(open) => open.draft.value.icon = "lightning".to_string(),
@@ -402,6 +410,8 @@ fn text(draft: &DataDraft) -> String {
         DataDraft::Item(open) => serde_yaml::to_string(&open.draft.value),
         DataDraft::Point(open) => serde_yaml::to_string(&open.draft.value),
         DataDraft::SearchArea(open) => serde_yaml::to_string(&open.draft.value),
+        // Its steps are not in `db.yaml`.
+        DataDraft::MousePath(open) => Ok(format!("{:?}", open.draft.value.track)),
         DataDraft::Mask(open) => serde_yaml::to_string(&open.draft.value),
         DataDraft::Atlas(open) => serde_yaml::to_string(&open.draft.value),
         DataDraft::OverlayButton(open) => serde_yaml::to_string(&open.draft.value),

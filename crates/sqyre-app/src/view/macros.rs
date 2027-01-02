@@ -844,14 +844,18 @@ pub fn macro_settings_path() -> Path {
     Path::named("macro-settings")
 }
 
+/// The prompt over the page while the mouse and keys are recorded.
+pub(crate) fn show_recording(cx: &mut ShowCx<'_>, events: usize) {
+    if cx.recorder_prompt(&format!("Recording… {events} events captured")) {
+        let path = cx.child_path(Segment::Field("record-stop"));
+        cx.intent(Intent::Edited(path));
+    }
+}
+
 impl View for MacroCenterView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         if let Some(events) = self.recording_events {
-            let message = format!("Recording… {events} events captured");
-            if cx.recorder_prompt(&message) {
-                let path = cx.child_path(Segment::Field("record-stop"));
-                cx.intent(Intent::Edited(path));
-            }
+            show_recording(cx, events);
             return;
         }
         if self.view == MacroCenterKind::YamlBuilder {

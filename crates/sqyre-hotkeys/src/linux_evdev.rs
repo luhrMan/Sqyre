@@ -210,10 +210,10 @@ fn device_files() -> std::io::Result<Vec<File>> {
     Ok(out)
 }
 
-/// Keys and buttons only. Pointer motion is relative counts, not desktop
-/// pixels, so it is dropped: screen-click samples the real pointer instead.
+/// Keys, buttons and raw motion, which is counts of the mouse's own, not
+/// desktop pixels.
 fn convert_event(event: &evdev_rs::InputEvent) -> Option<HookEvent> {
-    use evdev_rs::enums::EventCode;
+    use evdev_rs::enums::{EventCode, EV_REL};
 
     match &event.event_code {
         EventCode::EV_KEY(key) => {
@@ -228,6 +228,14 @@ fn convert_event(event: &evdev_rs::InputEvent) -> Option<HookEvent> {
             let key = sqyre_domain::key_for_evdev_code(*key as u32)?;
             Some(HookEvent::Key { key, pressed })
         }
+        EventCode::EV_REL(EV_REL::REL_X) => Some(HookEvent::Nudge {
+            dx: event.value,
+            dy: 0,
+        }),
+        EventCode::EV_REL(EV_REL::REL_Y) => Some(HookEvent::Nudge {
+            dx: 0,
+            dy: event.value,
+        }),
         _ => None,
     }
 }
@@ -312,11 +320,16 @@ mod tests {
     }
 
     #[test]
-    fn relative_motion_sends_nothing() {
+    fn relative_motion_is_sent_as_raw_motion() {
         use evdev_rs::enums::EV_REL;
-        for code in [EV_REL::REL_X, EV_REL::REL_Y] {
+        let nudge = |dx, dy| Some(HookEvent::Nudge { dx, dy });
+        for (code, sent) in [
+            (EV_REL::REL_X, nudge(5, 0)),
+            (EV_REL::REL_Y, nudge(0, 5)),
+            (EV_REL::REL_WHEEL, None),
+        ] {
             let ev = InputEvent::new(&TimeVal::new(0, 0), &EventCode::EV_REL(code), 5);
-            assert_eq!(convert_event(&ev), None, "{code:?}");
+            assert_eq!(convert_event(&ev), sent, "{code:?}");
         }
     }
 

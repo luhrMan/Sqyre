@@ -55,6 +55,7 @@ macro_rules! define_action_wire_keys {
 
 define_action_wire_keys! {
     Move => "move",
+    FollowPath => "followpath",
     Press => "press",
     Scroll => "scroll",
     Type => "type",

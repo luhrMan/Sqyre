@@ -123,7 +123,7 @@ pub(crate) fn place_rect(
         PlaceRef::Point(CoordRef::Entity(target)) => point_place(library, target, ctx)?,
         PlaceRef::Area(CoordRef::Entity(target)) => return area_rect(library, &target.area, ctx),
         PlaceRef::Spot(spot) => placed_spot(spot, ctx)?,
-        PlaceRef::Point(_) | PlaceRef::Area(_) => return None,
+        PlaceRef::Point(_) | PlaceRef::Area(_) | PlaceRef::Path(_) => return None,
     };
     Some(marker_rect(x, y))
 }

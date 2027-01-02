@@ -486,3 +486,90 @@ fn a_recorded_point_is_previewed_from_its_name_box() {
     assert_eq!(place, [marker_rect(100, 100)]);
     assert!(harness.has_label("100, 100"), "and pictured");
 }
+
+/// Farm with a movement from (10, 10) to (40, 15) recorded, then a click
+/// there, and the prompt open.
+fn movement_recorded() -> (SqyreApp, tempfile::TempDir) {
+    use sqyre_bridges::RecordEvent;
+    let (mut app, dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    let started = std::time::Instant::now();
+    let after = |ms| started + std::time::Duration::from_millis(ms);
+    let seen = |ms, x, y| RecordEvent::Move {
+        x,
+        y,
+        at: after(ms),
+    };
+    let button = |ms, pressed| RecordEvent::Button {
+        button: sqyre_domain::MouseButton::Left,
+        pressed,
+        x: 40,
+        y: 15,
+        at: after(ms),
+    };
+    let events = vec![
+        seen(0, 10, 10),
+        seen(8, 25, 12),
+        seen(16, 40, 15),
+        button(20, true),
+        button(30, false),
+    ];
+    assert!(app.macros.recorded.ask(&app.core, started, events));
+    (app, dir)
+}
+
+/// The Temporary program's mouse paths, by name.
+fn temporary_paths(app: &SqyreApp) -> Vec<(String, sqyre_domain::Track)> {
+    let library = app.core.library.handle.library();
+    let program = library.program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM));
+    let paths = &program.expect("temporary program seeded").mouse_paths;
+    let named = paths.iter();
+    named
+        .map(|(name, path)| (name.as_str().to_string(), path.track.clone()))
+        .collect()
+}
+
+#[test]
+fn a_recorded_movement_is_added_as_a_path_and_its_start_point() {
+    let (mut app, _dir) = movement_recorded();
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert!(!app.macros.asks_about_recording());
+    let labels = tree_labels(&mut app);
+    assert!(
+        labels.len() == 3 && labels[1].contains("Follow Path"),
+        "{labels:?}"
+    );
+    assert_eq!(temporary_points(&app), ["Rec001"]);
+    let step = |dx, dy| sqyre_domain::PathStep { ms: 8, dx, dy };
+    let steps = Ok([step(15, 2), step(15, 3)].into());
+    assert_eq!(temporary_paths(&app), [("Rec001".into(), steps)]);
+
+    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+    assert_eq!(tree_labels(&mut app), ["Loop"], "one undo removes it all");
+    assert!(temporary_points(&app).is_empty() && temporary_paths(&app).is_empty());
+}
+
+#[test]
+fn a_recorded_path_and_its_start_take_the_name_typed_for_them() {
+    use sqyre_domain::{ActionKind, FollowPath};
+    let (mut app, _dir) = movement_recorded();
+    game_with_points(&mut app, &[("Door", 13)]);
+    let pending = app.macros.recorded.pending.as_mut().expect("asks");
+    let point = &mut pending.review.points[0];
+    assert!(point.is_path && point.near.is_none(), "no point to go to");
+    point.name = "Sweep".into();
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert_eq!(temporary_points(&app), ["Sweep"]);
+    assert_eq!(temporary_paths(&app)[0].0, "Sweep");
+    let farm = app.macros.selection.loaded.expect("Farm");
+    let library = app.core.library.handle.library();
+    let (_, farm) = library.macros().by_id(farm).expect("Farm");
+    let ActionKind::FollowPath(FollowPath { path, start }) = &farm.root.kind.children()[0].kind
+    else {
+        panic!("expected a Follow Path");
+    };
+    assert_eq!(
+        (path.to_wire(), start.to_wire()),
+        ("temporary~Sweep".into(), "temporary~Sweep".into())
+    );
+}

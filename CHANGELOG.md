@@ -31,6 +31,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Actions
 
 - A Press can click Mouse 4 or Mouse 5.
+- Follow Path moves the mouse through a recorded mouse path, at the speed it was recorded. Recording a macro keeps the mouse's real movement as such paths, and a program's Mouse Paths tab in the Data Editor lists them, draws them and records new ones.
 
 ### Action tree
 

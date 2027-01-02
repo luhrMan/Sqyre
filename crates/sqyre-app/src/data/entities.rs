@@ -5,8 +5,9 @@
 mod tests;
 
 use sqyre_domain::{
-    kind, Atlas, Creatable, Entities, EntityId, EntityKind, EntityName, Item, Kind, Mask, NameKey,
-    OpKind, Point, Program, ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
+    kind, Atlas, Creatable, Entities, EntityId, EntityKind, EntityName, Item, Kind, Mask,
+    MousePath, NameKey, OpKind, Point, Program, ProgramEntityKind, ProgramMeta, Resolution,
+    SearchArea,
 };
 use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
 use sqyre_ui::{Command, NewEntity, Path, Segment};
@@ -36,6 +37,7 @@ pub(crate) fn name_in(program: &Program, selection: DataSelection) -> Option<&st
         DataSelection::Item(id) => spelled(&program.items, id),
         DataSelection::Point(id) => buckets.find_map(|held| spelled(&held.points, id)),
         DataSelection::SearchArea(id) => buckets.find_map(|held| spelled(&held.search_areas, id)),
+        DataSelection::MousePath(id) => spelled(&program.mouse_paths, id),
         DataSelection::Mask(id) => spelled(&program.masks, id),
         DataSelection::Atlas(id) => spelled(&program.atlases, id),
         DataSelection::OverlayButton(id) => spelled(&program.overlay_buttons, id),
@@ -67,6 +69,7 @@ pub(crate) fn entities_of(
         ProgramEntityKind::SearchArea => recorded.map_or_else(Vec::new, |held| {
             listed(&held.search_areas, DataSelection::SearchArea)
         }),
+        ProgramEntityKind::MousePath => listed(&program.mouse_paths, DataSelection::MousePath),
         ProgramEntityKind::Mask => listed(&program.masks, DataSelection::Mask),
         ProgramEntityKind::Atlas => listed(&program.atlases, DataSelection::Atlas),
         ProgramEntityKind::OverlayButton => {
@@ -194,6 +197,7 @@ impl DataTarget {
                 DataSelection::Item(id) => Op::delete(library.target(id)?),
                 DataSelection::Point(id) => Op::delete(library.target(id)?),
                 DataSelection::SearchArea(id) => Op::delete(library.target(id)?),
+                DataSelection::MousePath(id) => Op::delete(library.target(id)?),
                 DataSelection::Mask(id) => Op::delete(library.target(id)?),
                 DataSelection::Atlas(id) => Op::delete(library.target(id)?),
                 DataSelection::OverlayButton(id) => Op::delete(library.target(id)?),
@@ -317,9 +321,10 @@ pub(crate) fn make_for_field(core: &mut Core, new: &NewEntity) -> Option<String>
     let (of, program) = core.library.handle.library().programs().by_id(program)?;
     let name = name_in(program, made)?;
     Some(match kind {
-        ProgramEntityKind::Item | ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
-            program_ref(of, name)
-        }
+        ProgramEntityKind::Item
+        | ProgramEntityKind::Point
+        | ProgramEntityKind::SearchArea
+        | ProgramEntityKind::MousePath => program_ref(of, name),
         // Their fields know the program.
         ProgramEntityKind::Mask | ProgramEntityKind::Atlas | ProgramEntityKind::OverlayButton => {
             name.to_string()
@@ -355,6 +360,7 @@ pub(super) fn new_entity(
         ProgramEntityKind::SearchArea => at
             .map(|at| create_in(target, at, name, SearchArea::default()))
             .ok_or_else(no_resolution),
+        ProgramEntityKind::MousePath => Ok(create_in(target, (), name, MousePath::default())),
         ProgramEntityKind::Mask => Ok(create_in(target, (), name, Mask::default())),
         ProgramEntityKind::Atlas => Ok(create_in(target, (), name, Atlas::default())),
         ProgramEntityKind::OverlayButton => {
@@ -394,6 +400,7 @@ pub(super) fn duplicate(core: &mut Core, target: DataTarget) -> Option<DataTarge
                 DataSelection::Item(id) => Op::duplicate(library.target(id)?),
                 DataSelection::Point(id) => Op::duplicate(library.target(id)?),
                 DataSelection::SearchArea(id) => Op::duplicate(library.target(id)?),
+                DataSelection::MousePath(id) => Op::duplicate(library.target(id)?),
                 DataSelection::Mask(id) => Op::duplicate(library.target(id)?),
                 DataSelection::Atlas(id) => Op::duplicate(library.target(id)?),
                 // Its kind has no duplicate op.

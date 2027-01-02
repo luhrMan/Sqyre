@@ -1,5 +1,7 @@
 blank move (run): Mouse Move: set Point
 blank move (save): ok
+blank followpath (run): Follow Path: set Path
+blank followpath (save): ok
 blank press (run): ok
 blank press (save): ok
 blank scroll (run): ok

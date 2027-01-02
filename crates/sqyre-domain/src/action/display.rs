@@ -50,6 +50,9 @@ impl ActionKind {
                 }
             }
             Self::Move(Move { point, .. }) => format!("Move {}", point.display_label()),
+            Self::FollowPath(FollowPath { path, .. }) => {
+                format!("Follow Path {}", path.display_label())
+            }
             Self::Press(press) => format!("Press {press}"),
             Self::Scroll(Scroll { direction }) => format!("Scroll {direction}"),
             Self::Type(Type { text, .. }) => format!("Type {text}"),

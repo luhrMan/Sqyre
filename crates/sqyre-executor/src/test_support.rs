@@ -62,6 +62,9 @@ impl Timeline {
 pub(crate) struct TimedInput {
     timeline: Arc<Timeline>,
     cursor: Mutex<Option<(i32, i32)>>,
+    /// The clock a move holds up, and for how long.
+    clock: Arc<FakeClock>,
+    move_takes: Duration,
     /// Nothing can be sent.
     broken: bool,
 }
@@ -79,6 +82,7 @@ impl TimedInput {
 impl Input for TimedInput {
     fn move_to(&self, x: i32, y: i32, motion: Motion) -> Result<(), InputError> {
         *self.cursor.lock() = Some((x, y));
+        *self.clock.elapsed.lock() += self.move_takes;
         self.send(Sent::Move { x, y, motion })
     }
 
@@ -174,6 +178,8 @@ pub(crate) struct Harness {
     pub(crate) capturer: Arc<dyn ScreenCapturer>,
     /// Where the pointer is when a run starts.
     pub(crate) cursor: Option<(i32, i32)>,
+    /// How long sending a move takes.
+    pub(crate) move_takes: Duration,
     pub(crate) broken_input: bool,
     pub(crate) variables_dir: Option<PathBuf>,
 }
@@ -214,6 +220,7 @@ impl Harness {
             monitors: vec![DESKTOP],
             capturer: Arc::new(SolidCapturer::new(DESKTOP, [0, 0, 0])),
             cursor: None,
+            move_takes: Duration::ZERO,
             broken_input: false,
             variables_dir: None,
         }
@@ -270,6 +277,8 @@ impl Harness {
         let input = Arc::new(TimedInput {
             timeline: Arc::clone(&self.timeline),
             cursor: Mutex::new(self.cursor),
+            clock: Arc::clone(&self.clock),
+            move_takes: self.move_takes,
             broken: self.broken_input,
         });
         let services = RunServices {

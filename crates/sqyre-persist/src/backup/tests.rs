@@ -185,6 +185,31 @@ fn merging_prefers_the_archive_and_keeps_the_rest_under_its_own_spelling() {
     assert_eq!(icon("other~Original.png").as_deref(), Some("other"));
 }
 
+#[test]
+fn merging_brings_the_archives_mouse_paths_and_keeps_the_others() {
+    let db = |name: &str| {
+        format!("macros: {{}}\nprograms:\n  Game:\n    mousepaths:\n      {name}: {{}}\n")
+    };
+    let steps: &[u8] = b"ms,dx,dy\n8,3,1\n";
+    let theirs = db("Theirs");
+    let (_tmp, data, archive) = fixture(&[
+        (DB_FILE, theirs.as_bytes()),
+        ("paths/Game/Theirs.csv", steps),
+    ]);
+    write(&data, DB_FILE, db("Mine").as_bytes());
+    write(&data, "paths/Game/Mine.csv", steps);
+    let opened = Backups::new(&data, "").open(&archive).unwrap();
+    opened.restore(RestoreMode::Merge).unwrap();
+    let merged = crate::LibraryHandle::load(&data);
+    let game = sqyre_domain::NameKey::of("Game");
+    let paths = &merged.library().program(&game).unwrap().mouse_paths;
+    let read: Vec<_> = paths
+        .iter()
+        .map(|(name, path)| (name.as_str(), path.track.as_ref().unwrap().len()))
+        .collect();
+    assert_eq!(read, [("Mine", 1), ("Theirs", 1)]);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_restore_that_cannot_finish_puts_everything_back() {

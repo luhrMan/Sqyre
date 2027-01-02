@@ -4,8 +4,8 @@
 
 use super::Target;
 use sqyre_domain::{
-    kind, Atlas, Coordinates, Entities, EntityName, InsertSlot, Item, Kind, Mask, OverlayButton,
-    Point, Program, ProgramEntityKind, Resolution, SearchArea, TreeNodeRef,
+    kind, Atlas, Coordinates, Entities, EntityName, InsertSlot, Item, Kind, Mask, MousePath,
+    OverlayButton, Point, Program, ProgramEntityKind, Resolution, SearchArea, TreeNodeRef,
 };
 use std::fmt;
 
@@ -112,6 +112,7 @@ macro_rules! in_program {
 
 in_program! {
     Item: Item = items;
+    MousePath: MousePath = mouse_paths;
     Mask: Mask = masks;
     Atlas: Atlas = atlases;
     OverlayButton: OverlayButton = overlay_buttons;

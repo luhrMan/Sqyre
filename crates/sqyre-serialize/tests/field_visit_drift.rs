@@ -74,6 +74,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Value(s) | FieldRef::NumberExpr(s) => yaml!(s),
         FieldRef::Point(c) => yaml!(c),
         FieldRef::Area(c) => yaml!(c),
+        FieldRef::Path(c) => yaml!(c),
         FieldRef::Color(c) => yaml!(c),
         FieldRef::Count(c) => yaml!(c),
         FieldRef::ItemRefs(t) => yaml!(&t),
@@ -285,6 +286,7 @@ fn agrees(spec: &FieldSpec, value: FieldRef<'_>, seen: &mut Seen) {
         | (FieldRef::NumberExpr(_), FieldKind::NumberExpr)
         | (FieldRef::Point(_), FieldKind::Coord(ProgramEntityKind::Point))
         | (FieldRef::Area(_), FieldKind::Coord(ProgramEntityKind::SearchArea))
+        | (FieldRef::Path(_), FieldKind::Coord(ProgramEntityKind::MousePath))
         | (FieldRef::Color(_), FieldKind::Color)
         | (FieldRef::Count(_), FieldKind::Count)
         | (FieldRef::Tags(_), FieldKind::Tags(_))

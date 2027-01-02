@@ -77,6 +77,11 @@ impl Hooks {
         if core.platform.adapters.host.is_none() {
             return;
         }
+        let session = Arc::clone(&core.platform.adapters.session);
+        let recording = &core.platform.bridges.recording;
+        recording.set_pointer_source(Arc::new(move || {
+            session.cursor(sqyre_ports::CursorSource::Session)
+        }));
         let ask_to_record = self.record_sink();
         let chords = core.platform.bridges.chords.clone();
         let key_jobs = core.platform.jobs.clone();

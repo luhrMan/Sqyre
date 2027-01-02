@@ -561,6 +561,9 @@ impl VariableWarnings<'_> {
                 FieldRef::Area(CoordRef::Var(name)) => {
                     warn_var(name, spec.key, path, out);
                 }
+                FieldRef::Path(CoordRef::Var(name)) => {
+                    warn_var(name, spec.key, path, out);
+                }
                 FieldRef::ItemRefs(items) => {
                     for item in items {
                         if let ItemRef::Var(name) = item {
@@ -580,6 +583,7 @@ impl VariableWarnings<'_> {
                 | FieldRef::NumberExpr(_)
                 | FieldRef::Point(_)
                 | FieldRef::Area(_)
+                | FieldRef::Path(_)
                 | FieldRef::Color(_)
                 | FieldRef::Count(_)
                 | FieldRef::Name(_)
@@ -721,7 +725,11 @@ impl FieldCheck<'_> {
         if spec.needed && is_empty(value) {
             let reference = matches!(
                 value,
-                FieldRef::Ref(..) | FieldRef::Point(_) | FieldRef::Area(_) | FieldRef::ItemRefs(_)
+                FieldRef::Ref(..)
+                    | FieldRef::Point(_)
+                    | FieldRef::Area(_)
+                    | FieldRef::Path(_)
+                    | FieldRef::ItemRefs(_)
             );
             if !reference || self.mode == ActionValidationMode::Complete {
                 let verb = match value {
@@ -770,6 +778,9 @@ impl FieldCheck<'_> {
             }
             FieldRef::Area(CoordRef::Malformed(text)) => {
                 malformed_coord(text, ProgramEntityKind::SearchArea)
+            }
+            FieldRef::Path(CoordRef::Malformed(text)) => {
+                malformed_coord(text, ProgramEntityKind::MousePath)
             }
             FieldRef::ItemRefs(targets) => match targets.iter().find_map(|t| match t {
                 ItemRef::Malformed(text) => Some(text),
@@ -829,6 +840,7 @@ impl FieldCheck<'_> {
             | FieldRef::NumberExpr(_)
             | FieldRef::Point(_)
             | FieldRef::Area(_)
+            | FieldRef::Path(_)
             | FieldRef::Color(_)
             | FieldRef::Count(_)
             | FieldRef::Tags(_)
@@ -923,6 +935,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Value(v) | FieldRef::NumberExpr(v) => v.as_display().trim().is_empty(),
         FieldRef::Point(c) => c.is_unset(),
         FieldRef::Area(c) => c.is_unset(),
+        FieldRef::Path(c) => c.is_unset(),
         FieldRef::Color(c) => c.is_unset(),
         FieldRef::Count(c) => c.is_none(),
         FieldRef::ItemRefs(v) => v.is_empty(),

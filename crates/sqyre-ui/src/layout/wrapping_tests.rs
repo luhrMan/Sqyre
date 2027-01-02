@@ -69,6 +69,9 @@ fn filled_forms() -> Vec<(String, Box<dyn Visit>)> {
                 rows.sources[0].source = LONG.into();
             }
             ActionKind::ForEachCell(cells) => cells.cells = area(),
+            ActionKind::FollowPath(follow) => {
+                follow.path = sqyre_domain::CoordRef::parse(&format!("Game~{LONG}"));
+            }
             ActionKind::SetVariable(set) => {
                 set.assignments = vec![Default::default(); 2];
                 set.assignments[0].value = ScalarValue::parse_edit(LONG);

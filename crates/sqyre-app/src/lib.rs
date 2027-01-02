@@ -157,6 +157,8 @@ pub struct SqyreApp {
     pending_replace: Option<PendingReplace>,
     backup: BackupState,
     startup: Startup,
+    /// What the recording under way is for, when it is one mouse path.
+    path_for: Option<capture::PathFor>,
     monitor_looks: MonitorLooks,
     update: UpdateState,
     feedback: RunFeedback,
@@ -283,6 +285,7 @@ impl SqyreApp {
             pending_replace: None,
             backup: BackupState::default(),
             startup: Startup::default(),
+            path_for: None,
             monitor_looks: MonitorLooks::default(),
             update: UpdateState::default(),
             feedback: RunFeedback::default(),
@@ -811,6 +814,7 @@ impl SqyreApp {
                 | Segment::Item(_)
                 | Segment::Point(_)
                 | Segment::SearchArea(_)
+                | Segment::MousePath(_)
                 | Segment::Mask(_)
                 | Segment::Atlas(_)
                 | Segment::OverlayButton(_)
@@ -941,7 +945,8 @@ impl SqyreApp {
             }
             (Control::OnPage, PageKind::Settings) => self.settings.edited(&mut self.core, path),
             (Control::StartRecording, PageKind::Macros) => self.start_recording(),
-            (Control::StopRecording, PageKind::Macros) => {
+            (Control::RecordPath, _) => self.record_path(path),
+            (Control::StopRecording, _) => {
                 self.core.platform.bridges.recording.on_escape();
             }
             (Control::ImportAi, PageKind::Macros) => self.macros.import_ai(&mut self.core),
@@ -970,10 +975,7 @@ impl SqyreApp {
             (Control::Restore(mode), PageKind::Settings) => self.restore_backup(mode),
             // The page of these is no longer the one on show.
             (
-                Control::StartRecording
-                | Control::StopRecording
-                | Control::ImportAi
-                | Control::HotkeyTags,
+                Control::StartRecording | Control::ImportAi | Control::HotkeyTags,
                 PageKind::Data | PageKind::Settings,
             )
             | (Control::ButtonMacro, PageKind::Macros | PageKind::Settings)
@@ -1193,9 +1195,11 @@ impl App for SqyreApp {
         self.poll_screen_pick();
         self.refresh_if_changed();
         if let Some((started, events)) = self.core.platform.bridges.recording.take_finished() {
-            self.ask_recorded(started, events);
+            self.recording_finished(started, events);
         }
-        let _ = self.core.platform.bridges.recording.take_cancelled();
+        if self.core.platform.bridges.recording.take_cancelled() {
+            self.path_for = None;
+        }
         self.sync_overlay();
         // Page-shell syncs: the permissions probe, the chooser queue, the
         // run Prompt's drafts, and the Logs window's follow.
@@ -1280,6 +1284,9 @@ impl App for SqyreApp {
             chooser_rows: run.chooser_rows,
             key_record: macros.key_record.take(),
             recorded: macros.recorded.take(),
+            recording_events: recording
+                .filter(|_| self.page != PageKind::Macros)
+                .map(|status| status.events),
             logs: self.logs.view(),
             intro: self.startup.intro(),
             choice,

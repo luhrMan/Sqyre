@@ -53,6 +53,8 @@ pub(crate) enum Control {
     /// The choice of an overlay button's macro.
     ButtonMacro,
     StartRecording,
+    /// Record one mouse path for the form on show.
+    RecordPath,
     StopRecording,
     ImportAi,
     HotkeyTags,
@@ -83,6 +85,7 @@ impl Control {
             | Segment::Item(_)
             | Segment::Point(_)
             | Segment::SearchArea(_)
+            | Segment::MousePath(_)
             | Segment::Mask(_)
             | Segment::Atlas(_)
             | Segment::OverlayButton(_)
@@ -124,6 +127,7 @@ impl Control {
             "title-enter" => Self::TitleEntered,
             "prompt-answer" => Self::PromptAnswer,
             "overlay-macro" => Self::ButtonMacro,
+            "record-path" => Self::RecordPath,
             "record-start" => Self::StartRecording,
             "record-stop" => Self::StopRecording,
             "ai-import" => Self::ImportAi,

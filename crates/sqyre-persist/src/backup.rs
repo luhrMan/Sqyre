@@ -412,6 +412,7 @@ fn merge(live: &mut Library, other: &Library) {
 fn merge_program(mine: &mut Program, other: &Program) {
     mine.meta = other.meta.clone();
     take_all(&mut mine.items, &other.items);
+    take_all(&mut mine.mouse_paths, &other.mouse_paths);
     take_all(&mut mine.masks, &other.masks);
     take_all(&mut mine.atlases, &other.atlases);
     take_all(&mut mine.overlay_buttons, &other.overlay_buttons);

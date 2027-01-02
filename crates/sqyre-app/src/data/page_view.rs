@@ -11,8 +11,9 @@ use crate::core::Core;
 use crate::gate::Gate;
 use crate::view::data::{
     broken_program_path, AtlasFormView, DataCenterView, DataFormBody, DataFormView, DataPageView,
-    DataSelection, DataTab, ItemFormView, MaskFormView, MatchCheckToolView, NameRowView,
-    OverlayButtonFormView, PlaceFormView, ProgramFormView, ScreenCapView, VARIANT_NAME,
+    DataSelection, DataTab, ItemFormView, MaskFormView, MatchCheckToolView, MousePathFormView,
+    NameRowView, OverlayButtonFormView, PlaceFormView, ProgramFormView, ScreenCapView,
+    VARIANT_NAME,
 };
 
 fn is_variant(path: &Path) -> bool {
@@ -111,6 +112,13 @@ impl DataPage {
                 })),
                 None,
             ),
+            Some(DataDraft::MousePath(open)) => (
+                DataFormBody::MousePath(MousePathFormView {
+                    name,
+                    track: &open.draft.value.track,
+                }),
+                None,
+            ),
             Some(DataDraft::Mask(open)) => (
                 DataFormBody::Mask(Box::new(MaskFormView {
                     name,
@@ -174,6 +182,7 @@ impl DataPage {
                     DataTab::Items => DataFormBody::None("Select an item"),
                     DataTab::Points => DataFormBody::None("Select a point"),
                     DataTab::SearchAreas => DataFormBody::None("Select a search area"),
+                    DataTab::MousePaths => DataFormBody::None("Select a mouse path"),
                     DataTab::Masks => DataFormBody::None("Select a mask"),
                     DataTab::Atlases => DataFormBody::None("Select an atlas"),
                     DataTab::OverlayButtons => DataFormBody::None("Select an overlay button"),

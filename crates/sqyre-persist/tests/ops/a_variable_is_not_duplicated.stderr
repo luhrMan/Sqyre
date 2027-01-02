@@ -13,10 +13,10 @@ error[E0277]: `sqyre_domain::kind::Variable` entities cannot be duplicated
             sqyre_domain::kind::Item
             sqyre_domain::kind::Macro
             sqyre_domain::kind::Mask
+            sqyre_domain::kind::MousePath
             sqyre_domain::kind::Point
             sqyre_domain::kind::Program
-            sqyre_domain::kind::SearchArea
-            sqyre_domain::kind::Variant
+          and $N others
 note: required by a bound in `Op::duplicate`
  --> src/op.rs
   |

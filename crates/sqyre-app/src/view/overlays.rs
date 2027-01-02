@@ -807,7 +807,7 @@ fn listed(lines: &[impl std::fmt::Display]) -> String {
 }
 
 /// What a recording made: the actions to add of it, and what to call the
-/// points they move to. After the buttons, so a long one hides neither.
+/// points they move to and the paths they follow. After the buttons, so a long one hides neither.
 fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
     cx.scroll_to_fit(|cx| {
         for (index, action) in review.actions.iter_mut().enumerate() {
@@ -823,8 +823,13 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
         }
         for (index, point) in review.points.iter_mut().enumerate() {
             let name = |cx: &mut ShowCx<'_>| {
-                cx.text(&format!("Point {}", index + 1));
-                cx.name_edit("Point name", "", &mut point.name, false);
+                let (noun, label) = if point.is_path {
+                    ("Path", "Path name")
+                } else {
+                    ("Point", "Point name")
+                };
+                cx.text(&format!("{noun} {}", index + 1));
+                cx.name_edit(label, "", &mut point.name, false);
             };
             cx.row(|cx| cx.place_row(&point.place, |cx| cx.horizontal(name)));
             if let Some(near) = &mut point.near {
@@ -883,6 +888,9 @@ pub struct ShellOverlaysView<'a> {
     pub chooser_rows: Option<&'a [ChooserRow]>,
     /// The key recorder's prompt (`recording-input.md`), while open.
     pub key_record: Option<KeyRecordView>,
+    /// What is recorded so far for a form that is not in the Macros page,
+    /// whose middle shows its own.
+    pub recording_events: Option<usize>,
     /// What a finished recording asks before it is added.
     pub recorded: Option<(&'a str, &'a mut Review)>,
     /// The Logs window, and whether it stays open (its close button
@@ -1041,6 +1049,9 @@ impl View for ShellOverlaysView<'_> {
                     cx.intent(Intent::Edited(path));
                 }
             });
+        }
+        if let Some(events) = self.recording_events {
+            crate::view::macros::show_recording(cx, events);
         }
         if let Some((message, review)) = &mut self.recorded {
             // Esc ended the recording, so it must not drop it too.

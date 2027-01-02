@@ -1,21 +1,32 @@
 //! What the user presses and points at on the desktop, put where it was
 //! asked for: the steps that takes across the areas (`recording-input.md`).
 
+#[cfg(test)]
+mod tests;
+
 use std::time::Instant;
 
 use sqyre_bridges::RecordEvent;
-use sqyre_domain::{kind, CoordRef};
+use sqyre_domain::{kind, ActionKind, CoordRef, EntityId};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
-use sqyre_ui::Path;
+use sqyre_ui::{Path, Segment};
 
 use crate::data::tools::{screen_cap_path, shot_area};
+use crate::forms::ACTION_FORM;
 use crate::macros::key_record::{KeyField, KeyForm};
 use crate::macros::screen_pick::Answer;
+use crate::macros::temporary;
 use crate::surfaces::Surface;
 use crate::view::data::DataTab;
 use crate::view::PageKind;
-use crate::{seed, SqyreApp};
+use crate::{recorder, seed, SqyreApp};
+
+/// What the mouse path being recorded is for.
+pub(crate) enum PathFor {
+    FollowPath(EntityId<kind::Action>),
+    MousePath(EntityId<kind::MousePath>),
+}
 
 impl SqyreApp {
     /// Open the key recorder for the field at `path` (its last segment is
@@ -109,20 +120,30 @@ impl SqyreApp {
 
     /// Start recording a macro, unless a run has the input.
     pub(crate) fn start_recording(&mut self) {
+        if self.arm_recording() {
+            self.path_for = None;
+        }
+    }
+
+    /// Record what the mouse and keys do, until Esc. Whether it began.
+    pub(crate) fn arm_recording(&mut self) -> bool {
         if self.run.is_running() {
             let scope = crate::core::macro_scope(self.macros.selected());
             self.core.report.passing(scope, "Stop the run to record");
-        } else if seed::ensure_temporary_program(
+            return false;
+        }
+        let ready = seed::ensure_temporary_program(
             &mut self.core.library.handle,
             &mut self.core.library.live_filters,
         )
         .is_ok()
-            && self.hooks.feed_recordings()
-        {
+            && self.hooks.feed_recordings();
+        if ready {
             self.opening(Surface::Recording, None);
             let bridges = &self.core.platform.bridges;
             bridges.recording.arm_over(bridges.chords.pressed_keys());
         }
+        ready
     }
 
     /// The desktop's record shortcut: it starts a recording only where one
@@ -157,6 +178,66 @@ impl SqyreApp {
         let gate = self.gate();
         if !gate.refuses(&self.core.report, Path::root(), "add the recording") {
             self.macros.add_recorded(&mut self.core);
+        }
+    }
+
+    /// Record a mouse path for the form with the button at `path`.
+    pub(crate) fn record_path(&mut self, path: &Path) {
+        let asked = self.path_asked_at(path);
+        if asked.is_some() && self.arm_recording() {
+            self.path_for = asked;
+        }
+    }
+
+    /// What the button at `path` records a mouse path for.
+    fn path_asked_at(&self, path: &Path) -> Option<PathFor> {
+        match path.segments() {
+            [.., Segment::MousePath(id), Segment::Field(_)] => Some(PathFor::MousePath(*id)),
+            segments => {
+                let form = self.macros.form_on_show(self.settings.open_default());
+                let form = form.filter(|_| segments.strip_prefix(ACTION_FORM).is_some());
+                form.map(|action| PathFor::FollowPath(action.id))
+            }
+        }
+    }
+
+    /// Hand on a finished recording: the mouse path it was made for, else
+    /// the actions to ask about.
+    pub(crate) fn recording_finished(&mut self, started: Instant, events: Vec<RecordEvent>) {
+        let Some(asked) = self.path_for.take() else {
+            self.ask_recorded(started, events);
+            return;
+        };
+        let Some(recorded) = recorder::whole_path(&events) else {
+            let problem = "The mouse did not move, so no path was recorded";
+            self.core.report.passing(Path::root(), problem);
+            return;
+        };
+        match asked {
+            PathFor::MousePath(id) => {
+                let gate = self.gate();
+                if !gate.refuses(&self.core.report, Path::root(), "keep the recorded path") {
+                    self.data.set_path(&mut self.core, id, recorded.steps);
+                }
+            }
+            PathFor::FollowPath(id) => {
+                let Some(wire) = temporary::create_path(&mut self.core, recorded) else {
+                    return;
+                };
+                self.edit_form_action(|action| {
+                    let ActionKind::FollowPath(follow) = &mut action.kind else {
+                        return false;
+                    };
+                    if action.id != id {
+                        return false;
+                    }
+                    follow.path = CoordRef::parse(&wire);
+                    if follow.start.is_unset() {
+                        follow.start = CoordRef::parse(&wire);
+                    }
+                    true
+                });
+            }
         }
     }
 }

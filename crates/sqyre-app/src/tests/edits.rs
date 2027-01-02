@@ -1062,7 +1062,11 @@ const EDITS: &[Edit] = &[
         name: "Stop recording",
         before: |app, _| app.core.platform.bridges.recording.arm(),
         path: |_| field("record-stop"),
-        reaches: &[(MACROS, &[Area::Recording])],
+        reaches: &[
+            (MACROS, &[Area::Recording]),
+            (DATA, &[Area::Recording]),
+            (SETTINGS, &[Area::Recording]),
+        ],
     },
     Edit {
         name: "the panic key's Save",

@@ -36,6 +36,7 @@ impl LibraryHandle {
     pub fn load(data: &DataDir) -> Self {
         match Library::load(data).and_then(|mut library| {
             library.scan_variants(data)?;
+            library.read_paths(data);
             Ok(library)
         }) {
             Ok(library) => Self::Writable(Writer::new(library, Saves::To(data.clone()))),

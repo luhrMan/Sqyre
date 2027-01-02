@@ -1,12 +1,14 @@
 //! Tests of programs and program entities as command targets: new, duplicate and
 
-use sqyre_domain::{kind, EntityKind, EntityName, Item, MacroMeta, NameKey, OpKind};
+use sqyre_domain::{
+    kind, EntityKind, EntityName, Item, MacroMeta, NameKey, OpKind, ProgramEntityKind,
+};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::test::{Harness, TestKey};
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
-use crate::data::entities::DataTarget;
+use crate::data::entities::{commit_new_entity, create_in, new_entity, DataTarget};
 use crate::data::DataEdits;
 use crate::test_support::{
     answer, commit_atlas_game, commit_bound_program, commit_item, commit_mask, commit_program,
@@ -399,12 +401,20 @@ fn an_icon_variants_typed_name_is_asked_about() {
 /// Program Game with one entry of every kind the Data Editor renames, each
 /// with the tab it is listed on. The program comes last: its form is on a
 /// tab of its own.
-fn one_of_each(app: &mut SqyreApp) -> [(DataTarget, DataTab); 7] {
+fn one_of_each(app: &mut SqyreApp) -> [(DataTarget, DataTab); 8] {
     let (game, _, close, tiny) = commit_atlas_game(app);
     let bag = commit_item(app, game, "Bag");
     commit_variant(app, bag, "Original", &ONE_PIXEL_PNG);
     commit_variant(app, bag, "Gold", &ONE_PIXEL_PNG);
     let round = commit_mask(app, game, "Round", sqyre_domain::Mask::default());
+    let path = new_entity(
+        &mut app.core,
+        &Path::root(),
+        game,
+        ProgramEntityKind::MousePath,
+        "Route",
+    );
+    app.refresh_derived();
     let library = app.core.library.handle.library();
     let gold = library.variants(bag).expect("Bag's icons");
     let gold = gold.id(&NameKey::of("Gold")).expect("Gold");
@@ -415,6 +425,7 @@ fn one_of_each(app: &mut SqyreApp) -> [(DataTarget, DataTab); 7] {
         entity(DataSelection::Item(bag)),
         entity(DataSelection::Point(close)),
         entity(DataSelection::SearchArea(tiny)),
+        entity(path.expect("Route")),
         entity(DataSelection::Mask(round)),
         entity(DataSelection::Atlas(grid)),
         (DataTarget::Variant(game, bag, gold), DataTab::Items),
@@ -456,7 +467,7 @@ fn rename_in_any_menu_goes_to_the_name_field() {
 
     let mut harness = open_data_editor(app);
     for (target, tab) in entries {
-        let DataTarget::Program(game) = entries[6].0 else {
+        let DataTarget::Program(game) = entries[7].0 else {
             panic!("the program is last");
         };
         let app = harness.state_mut();
@@ -614,7 +625,7 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     let (mut app, _dir) = fixture_app();
     let entries = one_of_each(&mut app);
     let other = commit_program(&mut app, "Other");
-    let (item, game) = (entries[0].0, entries[6].0);
+    let (item, game) = (entries[0].0, entries[7].0);
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     app.core.settings.value.ui.left_panel_open = true;
     crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
@@ -987,4 +998,41 @@ fn the_overlay_button_form_shows_the_selected_buttons_macro() {
     harness.click_label("Bake");
     harness.run_steps(2);
     assert_eq!(shown(&mut harness), both("Bake"), "the clicked button's");
+}
+
+/// A mouse path's form counts the steps of its file, or says why there are
+/// none (`data-editor-forms.md`).
+#[test]
+fn a_mouse_paths_form_counts_its_steps_or_says_why_it_has_none() {
+    use sqyre_domain::{MousePath, PathStep, TrackError};
+    let (mut app, _dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    let step = PathStep {
+        ms: 8,
+        dx: 3,
+        dy: 1,
+    };
+    let tracks = [
+        ("Open", Ok([step, step].into()), "2 steps, 0.0 s"),
+        (
+            "Gone",
+            Err(TrackError::Missing),
+            "the mouse path's file is missing",
+        ),
+    ];
+    let mut made = Vec::new();
+    for (name, track, shown) in tracks {
+        let program = app.core.library.handle.library().target(game);
+        let op = create_in(program.expect("Game"), (), name, MousePath { track });
+        let kind = ProgramEntityKind::MousePath;
+        let path = commit_new_entity(&mut app.core, op, &Path::root(), game, kind);
+        made.push((path.expect(name).path(game), shown));
+    }
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
+    for (path, shown) in made {
+        harness.state_mut().apply(vec![Intent::Select(path)]);
+        harness.run_steps(3);
+        assert!(harness.has_label(shown), "{shown}");
+    }
 }

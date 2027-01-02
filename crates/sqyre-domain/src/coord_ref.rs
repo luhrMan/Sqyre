@@ -1,4 +1,4 @@
-//! Point and search-area references: [`CoordRef<K>`].
+//! Point, search-area and mouse-path references: [`CoordRef<K>`].
 //!
 //! A reference is parsed once, when it is read: the program and the entity
 //! are names compared by key, cells are a [`CellSelection`], and the kind is
@@ -21,10 +21,11 @@ mod sealed {
     pub trait Sealed {}
     impl Sealed for crate::kind::Point {}
     impl Sealed for crate::kind::SearchArea {}
+    impl Sealed for crate::kind::MousePath {}
 }
 
-/// A kind of entity a coordinate field names: [`kind::Point`] or
-/// [`kind::SearchArea`].
+/// A kind of entity a coordinate field names: [`kind::Point`],
+/// [`kind::SearchArea`] or [`kind::MousePath`].
 pub trait CoordEntity: Kind + sealed::Sealed {
     /// What a reference of this kind names.
     type Target: Clone + fmt::Debug + PartialEq + Eq;
@@ -227,7 +228,31 @@ impl CoordEntity for kind::SearchArea {
     }
 }
 
-/// A saved reference to a point or search area (`K`).
+impl CoordEntity for kind::MousePath {
+    type Target = EntityRef<Self>;
+    const ENTITY: ProgramEntityKind = ProgramEntityKind::MousePath;
+
+    fn parse_target(program: EntityName<kind::Program>, rest: &str) -> Option<EntityRef<Self>> {
+        Some(EntityRef {
+            program,
+            name: EntityName::new(rest),
+        })
+    }
+
+    fn write_target(target: &EntityRef<Self>) -> String {
+        target.write()
+    }
+
+    fn follow_target(target: &mut EntityRef<Self>, change: &EntityChange) -> Follow {
+        target.follow(change)
+    }
+
+    fn target_program(target: &EntityRef<Self>) -> &EntityName<kind::Program> {
+        &target.program
+    }
+}
+
+/// A saved reference to a point, search area or mouse path (`K`).
 #[derive(Clone, PartialEq, Eq, Default)]
 pub enum CoordRef<K: CoordEntity> {
     /// Nothing chosen yet.

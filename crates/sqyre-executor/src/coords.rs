@@ -9,10 +9,11 @@
 
 use sqyre_domain::{
     grid_cell_rect, kind, resolve_coordinate, AreaTarget, CellSelection, CoordEntity, CoordRef,
-    Coordinates, Entities, EntityName, EntityRef, MonitorSlot, PointTarget, Program, Resolution,
-    ResolveError, ScalarValue, VariableStore,
+    Coordinates, Entities, EntityName, EntityRef, MonitorSlot, PathStep, PointTarget, Program,
+    Resolution, ResolveError, ScalarValue, TrackError, VariableStore,
 };
 use sqyre_ports::{DesktopRect, Monitor, MonitorLayout};
+use std::sync::Arc;
 use thiserror::Error;
 
 /// A rectangle's edges: left, top, right and bottom, in desktop pixels.
@@ -48,6 +49,17 @@ pub enum CoordError {
     NoAtlas {
         program: EntityName<kind::Program>,
         atlas: EntityName<kind::Atlas>,
+    },
+    #[error("{program} has no mouse path {path}")]
+    NoPath {
+        program: EntityName<kind::Program>,
+        path: EntityName<kind::MousePath>,
+    },
+    #[error("the mouse path {path} has no steps to follow")]
+    Track {
+        path: EntityName<kind::MousePath>,
+        #[source]
+        source: TrackError,
     },
     #[error("monitor {slot} is not connected ({live} connected)")]
     NoMonitor { slot: u32, live: usize },
@@ -197,6 +209,25 @@ impl<'a> Coords<'a> {
                 Ok(center(edges))
             }
         }
+    }
+
+    /// The steps of the mouse path `r` names.
+    pub(crate) fn steps(
+        &self,
+        r: &EntityRef<kind::MousePath>,
+    ) -> Result<Arc<[PathStep]>, CoordError> {
+        let program = self.program(&r.program)?;
+        let path = program
+            .mouse_paths
+            .get(r.name.key())
+            .ok_or_else(|| CoordError::NoPath {
+                program: r.program.clone(),
+                path: r.name.clone(),
+            })?;
+        path.track.clone().map_err(|source| CoordError::Track {
+            path: r.name.clone(),
+            source,
+        })
     }
 
     fn named_point(

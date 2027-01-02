@@ -2,7 +2,7 @@
 
 use sqyre_domain::{
     kind, Atlas, AtlasTarget, EntityId, EntityKind, Item, ListSort, NameKey, OverlayButton,
-    ProgramEntityKind, ProgramMeta, Visit, WireEnum,
+    ProgramEntityKind, ProgramMeta, Track, Visit, WireEnum,
 };
 use sqyre_persist::{Draft, Library};
 use sqyre_ui::{
@@ -27,6 +27,7 @@ pub enum DataTab {
     Masks,
     Points,
     SearchAreas,
+    MousePaths,
     Atlases,
     OverlayButtons,
     ScreenCap,
@@ -41,6 +42,7 @@ impl DataTab {
         DataTab::Masks,
         DataTab::Points,
         DataTab::SearchAreas,
+        DataTab::MousePaths,
         DataTab::Atlases,
         DataTab::OverlayButtons,
         // A phone shows one app at a time: they would only see Sqyre.
@@ -57,6 +59,7 @@ impl DataTab {
             DataTab::Items => ProgramEntityKind::Item.spec().title_plural,
             DataTab::Points => ProgramEntityKind::Point.spec().title_plural,
             DataTab::SearchAreas => ProgramEntityKind::SearchArea.spec().title_plural,
+            DataTab::MousePaths => ProgramEntityKind::MousePath.spec().title_plural,
             DataTab::Masks => ProgramEntityKind::Mask.spec().title_plural,
             DataTab::Atlases => ProgramEntityKind::Atlas.spec().title_plural,
             DataTab::OverlayButtons => ProgramEntityKind::OverlayButton.spec().title_plural,
@@ -72,6 +75,7 @@ impl DataTab {
             DataTab::Items => ActionIconSpec::Glyph(glyph::STACK),
             DataTab::Points => ActionIconSpec::Glyph(glyph::MAP_PIN),
             DataTab::SearchAreas => ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
+            DataTab::MousePaths => ActionIconSpec::Glyph(glyph::PATH),
             DataTab::Masks => ActionIconSpec::Glyph(glyph::CIRCLE),
             DataTab::Atlases => ActionIconSpec::Glyph(glyph::MAP_TRIFOLD),
             DataTab::OverlayButtons => ActionIconSpec::Glyph(glyph::PLAY_CIRCLE),
@@ -87,6 +91,7 @@ impl DataTab {
             DataTab::Items => "data-tab-items",
             DataTab::Points => "data-tab-points",
             DataTab::SearchAreas => "data-tab-search-areas",
+            DataTab::MousePaths => "data-tab-mouse-paths",
             DataTab::Masks => "data-tab-masks",
             DataTab::Atlases => "data-tab-atlases",
             DataTab::OverlayButtons => "data-tab-overlay-buttons",
@@ -131,6 +136,7 @@ impl DataTab {
             DataTab::Items | DataTab::MatchCheck => Some(ProgramEntityKind::Item),
             DataTab::Points => Some(ProgramEntityKind::Point),
             DataTab::SearchAreas | DataTab::ScreenCap => Some(ProgramEntityKind::SearchArea),
+            DataTab::MousePaths => Some(ProgramEntityKind::MousePath),
             DataTab::Masks => Some(ProgramEntityKind::Mask),
             DataTab::Atlases => Some(ProgramEntityKind::Atlas),
             DataTab::OverlayButtons => Some(ProgramEntityKind::OverlayButton),
@@ -147,6 +153,7 @@ impl DataTab {
             DataTab::Masks => Some(3),
             DataTab::Atlases => Some(4),
             DataTab::OverlayButtons => Some(5),
+            DataTab::MousePaths => Some(6),
         }
     }
 
@@ -159,6 +166,7 @@ impl DataTab {
             DataTab::SearchAreas | DataTab::ScreenCap => {
                 ProgramEntityKind::SearchArea.spec().plural
             }
+            DataTab::MousePaths => ProgramEntityKind::MousePath.spec().plural,
             DataTab::Masks => ProgramEntityKind::Mask.spec().plural,
             DataTab::Atlases => ProgramEntityKind::Atlas.spec().plural,
             DataTab::OverlayButtons => ProgramEntityKind::OverlayButton.spec().plural,
@@ -172,6 +180,7 @@ impl DataTab {
             DataTab::Items | DataTab::MatchCheck => "No items yet",
             DataTab::Points => "No points yet",
             DataTab::SearchAreas | DataTab::ScreenCap => "No search areas yet",
+            DataTab::MousePaths => "No mouse paths yet",
             DataTab::Masks => "No masks yet",
             DataTab::Atlases => "No atlases yet",
             DataTab::OverlayButtons => "No overlay buttons yet",
@@ -212,6 +221,7 @@ pub enum DataSelection {
     Item(EntityId<kind::Item>),
     Point(EntityId<kind::Point>),
     SearchArea(EntityId<kind::SearchArea>),
+    MousePath(EntityId<kind::MousePath>),
     Mask(EntityId<kind::Mask>),
     Atlas(EntityId<kind::Atlas>),
     OverlayButton(EntityId<kind::OverlayButton>),
@@ -224,6 +234,7 @@ impl DataSelection {
             Segment::Item(id) => DataSelection::Item(id),
             Segment::Point(id) => DataSelection::Point(id),
             Segment::SearchArea(id) => DataSelection::SearchArea(id),
+            Segment::MousePath(id) => DataSelection::MousePath(id),
             Segment::Mask(id) => DataSelection::Mask(id),
             Segment::Atlas(id) => DataSelection::Atlas(id),
             Segment::OverlayButton(id) => DataSelection::OverlayButton(id),
@@ -237,6 +248,7 @@ impl DataSelection {
             DataSelection::Item(_) => ProgramEntityKind::Item,
             DataSelection::Point(_) => ProgramEntityKind::Point,
             DataSelection::SearchArea(_) => ProgramEntityKind::SearchArea,
+            DataSelection::MousePath(_) => ProgramEntityKind::MousePath,
             DataSelection::Mask(_) => ProgramEntityKind::Mask,
             DataSelection::Atlas(_) => ProgramEntityKind::Atlas,
             DataSelection::OverlayButton(_) => ProgramEntityKind::OverlayButton,
@@ -249,6 +261,7 @@ impl DataSelection {
             DataSelection::Item(_) => DataTab::Items,
             DataSelection::Point(_) => DataTab::Points,
             DataSelection::SearchArea(_) => DataTab::SearchAreas,
+            DataSelection::MousePath(_) => DataTab::MousePaths,
             DataSelection::Mask(_) => DataTab::Masks,
             DataSelection::Atlas(_) => DataTab::Atlases,
             DataSelection::OverlayButton(_) => DataTab::OverlayButtons,
@@ -261,6 +274,7 @@ impl DataSelection {
             DataSelection::Item(id) => Segment::Item(id),
             DataSelection::Point(id) => Segment::Point(id),
             DataSelection::SearchArea(id) => Segment::SearchArea(id),
+            DataSelection::MousePath(id) => Segment::MousePath(id),
             DataSelection::Mask(id) => Segment::Mask(id),
             DataSelection::Atlas(id) => Segment::Atlas(id),
             DataSelection::OverlayButton(id) => Segment::OverlayButton(id),
@@ -700,6 +714,7 @@ pub enum DataFormBody<'a> {
     Item(Box<ItemFormView<'a>>),
     Point(Box<PlaceFormView<'a, PointEditor<'a>>>),
     SearchArea(Box<PlaceFormView<'a, SearchAreaEditor<'a>>>),
+    MousePath(MousePathFormView<'a>),
     Mask(Box<MaskFormView<'a>>),
     Atlas(Box<AtlasFormView<'a>>),
     OverlayButton(Box<OverlayButtonFormView<'a>>),
@@ -738,6 +753,7 @@ impl SideView for DataFormView<'_> {
             DataFormBody::Item(_)
             | DataFormBody::Point(_)
             | DataFormBody::SearchArea(_)
+            | DataFormBody::MousePath(_)
             | DataFormBody::Mask(_)
             | DataFormBody::Atlas(_)
             | DataFormBody::OverlayButton(_)
@@ -759,6 +775,7 @@ impl View for DataFormView<'_> {
             DataFormBody::Item(view) => view.show(cx),
             DataFormBody::Point(view) => view.show(cx),
             DataFormBody::SearchArea(view) => view.show(cx),
+            DataFormBody::MousePath(view) => view.show(cx),
             DataFormBody::Mask(view) => view.show(cx),
             DataFormBody::Atlas(view) => view.show(cx),
             DataFormBody::OverlayButton(view) => view.show(cx),
@@ -1040,6 +1057,32 @@ impl<E: View> View for PlaceFormView<'_, E> {
         draft_form(cx, &self.name.path, self.what, self.dirty, |cx| {
             cx.sharing(names, |cx| self.editor.show(cx));
         });
+    }
+}
+
+/// Right, Mouse Paths tab: the path's name row, its drawing and the button
+/// that records it.
+pub struct MousePathFormView<'a> {
+    pub name: NameRowView<'a>,
+    pub track: &'a Track,
+}
+
+impl View for MousePathFormView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        self.name.show(cx);
+        match self.track {
+            Ok(steps) if steps.is_empty() => cx.text("Nothing is recorded yet"),
+            Ok(steps) => {
+                cx.text(&sqyre_ui::path_words(steps));
+                sqyre_ui::path_canvas(cx, steps, "Mouse path");
+            }
+            Err(why) => cx.text(&why.to_string()),
+        }
+        let tip = "Move the mouse, then press Esc";
+        if cx.record_button("Record path", true, tip) {
+            let path = self.name.path.child(Segment::Field("record-path"));
+            cx.intent(Intent::Edited(path));
+        }
     }
 }
 

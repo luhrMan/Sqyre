@@ -147,6 +147,8 @@ pub mod kind {
         Point = (EntityKind::Of(ProgramEntityKind::Point)) referable: New, Duplicate, Rename, Delete;
         /// A search area of a program.
         SearchArea = (EntityKind::Of(ProgramEntityKind::SearchArea)) referable: New, Duplicate, Rename, Delete;
+        /// A mouse path of a program.
+        MousePath = (EntityKind::Of(ProgramEntityKind::MousePath)) referable: New, Duplicate, Rename, Delete;
         /// A mask of a program.
         Mask = (EntityKind::Of(ProgramEntityKind::Mask)) referable: New, Duplicate, Rename, Delete;
         /// An atlas of a program.

@@ -19,6 +19,7 @@ use sqyre_domain::{
 };
 use sqyre_validate::{validate_named, ValidateError};
 use std::path::PathBuf;
+use std::sync::Arc;
 use thiserror::Error;
 
 /// Why ops were refused. Nothing changes when one is.
@@ -153,6 +154,7 @@ impl Library {
             AnyTarget::Item(id) => locate(self, id).is_some(),
             AnyTarget::Point(id) => locate(self, id).is_some(),
             AnyTarget::SearchArea(id) => locate(self, id).is_some(),
+            AnyTarget::MousePath(id) => locate(self, id).is_some(),
             AnyTarget::Mask(id) => locate(self, id).is_some(),
             AnyTarget::Atlas(id) => locate(self, id).is_some(),
             AnyTarget::OverlayButton(id) => locate(self, id).is_some(),
@@ -425,6 +427,11 @@ impl Preview {
             Created::SearchArea(place, value) => {
                 AnyTarget::SearchArea(self.create_in(place, value)?)
             }
+            Created::MousePath(place, value) => {
+                let id = self.create_in(place, value)?;
+                self.write_path_file(id)?;
+                AnyTarget::MousePath(id)
+            }
             Created::Mask(place, value) => AnyTarget::Mask(self.create_in(place, value)?),
             Created::Atlas(place, value) => AnyTarget::Atlas(self.create_in(place, value)?),
             Created::OverlayButton(place, value) => {
@@ -479,7 +486,7 @@ impl Preview {
         }
         self.files.push(FileStep::Write {
             to: path,
-            png: image.shared(),
+            bytes: image.shared(),
         });
         Ok(id)
     }
@@ -496,21 +503,35 @@ impl Preview {
             .programs
             .by_id(target)
             .ok_or(CommitError::NotFound(EntityKind::Program))?;
-        self.set_image_file(files::process_icon(name), image);
+        self.set_file(files::process_icon(name), image.map(PngImage::shared));
         Ok(())
     }
 
-    /// The image at `path` replaced by `image`, or removed when `None`:
+    /// The file at `path` replaced by `bytes`, or removed when `None`:
     /// the file that was there, if any, goes to the trash first, so undo
     /// brings it back.
-    fn set_image_file(&mut self, path: PathBuf, image: Option<&PngImage>) {
+    fn set_file(&mut self, path: PathBuf, bytes: Option<Arc<[u8]>>) {
         self.files.push(FileStep::trashed(path.clone(), false));
-        if let Some(image) = image {
-            self.files.push(FileStep::Write {
-                to: path,
-                png: image.shared(),
-            });
+        if let Some(bytes) = bytes {
+            self.files.push(FileStep::Write { to: path, bytes });
         }
+    }
+
+    /// The steps of mouse path `id` written to its file. A path whose file
+    /// did not load has none to write, and its file stays as it is.
+    fn write_path_file(&mut self, id: EntityId<kind::MousePath>) -> Result<()> {
+        let found = located::<kind::MousePath>(&self.library, id)?;
+        let path = files::entity_file(
+            kind::MousePath::KIND,
+            &found.program_name,
+            found.name.as_str(),
+        );
+        let track = read_of_program(&self.library, id).map(|value| value.track);
+        if let (Some(path), Some(Ok(steps))) = (path, track) {
+            let text = sqyre_serialize::encode_path_steps(&steps);
+            self.set_file(path, Some(text.into_bytes().into()));
+        }
+        Ok(())
     }
 
     /// A new program entity. One named after another entity (an overlay
@@ -617,6 +638,7 @@ impl Preview {
             AnyTarget::Item(id) => self.duplicate_item(id)?,
             AnyTarget::Point(id) => self.duplicate_in(id)?,
             AnyTarget::SearchArea(id) => self.duplicate_in(id)?,
+            AnyTarget::MousePath(id) => self.duplicate_in(id)?,
             AnyTarget::Mask(id) => self.duplicate_in(id)?,
             AnyTarget::Atlas(id) => self.duplicate_in(id)?,
             AnyTarget::Variant(id) => self.duplicate_variant(id)?,
@@ -719,6 +741,7 @@ impl Preview {
             AnyTarget::Item(id) => self.rename_item(id, EntityName::new(to), replace),
             AnyTarget::Point(id) => self.rename_in(id, EntityName::new(to), replace),
             AnyTarget::SearchArea(id) => self.rename_in(id, EntityName::new(to), replace),
+            AnyTarget::MousePath(id) => self.rename_in(id, EntityName::new(to), replace),
             AnyTarget::Mask(id) => self.rename_in(id, EntityName::new(to), replace),
             AnyTarget::Atlas(id) => self.rename_in(id, EntityName::new(to), replace),
             AnyTarget::Variant(id) => self.rename_variant(id, EntityName::new(to), replace),
@@ -964,6 +987,7 @@ impl Preview {
                 orphans_of::<kind::Item>(&gone, kept, holder, &mut orphans);
                 orphans_of::<kind::Point>(&gone, kept, holder, &mut orphans);
                 orphans_of::<kind::SearchArea>(&gone, kept, holder, &mut orphans);
+                orphans_of::<kind::MousePath>(&gone, kept, holder, &mut orphans);
                 orphans_of::<kind::Mask>(&gone, kept, holder, &mut orphans);
                 orphans_of::<kind::Atlas>(&gone, kept, holder, &mut orphans);
                 orphans_of::<kind::OverlayButton>(&gone, kept, holder, &mut orphans);
@@ -1096,6 +1120,7 @@ impl Preview {
             AnyTarget::Item(id) => self.delete_item(id)?,
             AnyTarget::Point(id) => self.delete_in(id)?,
             AnyTarget::SearchArea(id) => self.delete_in(id)?,
+            AnyTarget::MousePath(id) => self.delete_in(id)?,
             AnyTarget::Mask(id) => self.delete_in(id)?,
             AnyTarget::Atlas(id) => self.delete_in(id)?,
             AnyTarget::OverlayButton(id) => self.delete_in(id)?,
@@ -1311,6 +1336,10 @@ impl Preview {
             Updated::Item(id, value) => self.update_in(*id, value)?,
             Updated::Point(id, value) => self.update_in(*id, value)?,
             Updated::SearchArea(id, value) => self.update_in(*id, value)?,
+            Updated::MousePath(id, value) => {
+                self.update_in(*id, value)?;
+                self.write_path_file(*id)?;
+            }
             Updated::Mask(id, value) => self.update_in(*id, value)?,
             Updated::Atlas(id, value) => self.update_in(*id, value)?,
             Updated::OverlayButton(id, value) => self.update_in(*id, value)?,

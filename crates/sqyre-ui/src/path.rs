@@ -21,6 +21,7 @@ pub enum Segment {
     Item(EntityId<kind::Item>),
     Point(EntityId<kind::Point>),
     SearchArea(EntityId<kind::SearchArea>),
+    MousePath(EntityId<kind::MousePath>),
     Mask(EntityId<kind::Mask>),
     Atlas(EntityId<kind::Atlas>),
     OverlayButton(EntityId<kind::OverlayButton>),

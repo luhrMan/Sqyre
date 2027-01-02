@@ -784,6 +784,21 @@ impl FrameCx {
         }
     }
 
+    /// The steps of the mouse path `coord` names, when its file was read.
+    pub(crate) fn path_steps(
+        &self,
+        coord: &CoordRef<kind::MousePath>,
+    ) -> Option<std::sync::Arc<[sqyre_domain::PathStep]>> {
+        match coord {
+            CoordRef::Entity(path) => self
+                .library
+                .geometries
+                .path(path.program.key(), path.name.key())
+                .cloned(),
+            CoordRef::Unset | CoordRef::Var(_) | CoordRef::Malformed(_) => None,
+        }
+    }
+
     /// The recorded geometry of the point `coord` names.
     pub fn point_geometry(
         &self,

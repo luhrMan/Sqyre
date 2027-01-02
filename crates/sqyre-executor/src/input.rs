@@ -1,10 +1,12 @@
 //! The actions that send input or focus a window
 //! (`docs/examples/runtime/playback-input.md`, `window-focus.md`).
 
+use crate::coords::Coords;
 use crate::run::{Flow, Frame, Polled, Runner, Step};
 use crate::ActionError;
 use sqyre_domain::{
-    kind, EntityId, FocusWindow, Move, Press, PressInput, PressState, ScrollDirection, Type,
+    kind, EntityId, FocusWindow, FollowPath, Move, Press, PressInput, PressState, ScrollDirection,
+    Type,
 };
 use sqyre_ports::{focus, Motion, Stroke, WindowBinding, WindowInfo};
 use std::sync::Arc;
@@ -35,6 +37,43 @@ impl Runner<'_> {
         self.log(id, format!("Move to ({x}, {y})"));
         self.kit.services.input.move_to(x, y, motion)?;
         self.screen_changed = true;
+        Ok(Flow::Next)
+    }
+
+    /// Each step is sent at its time since the path began, so that a late one
+    /// does not delay those after it.
+    pub(crate) fn follow_path(
+        &mut self,
+        id: EntityId<kind::Action>,
+        f: &FollowPath,
+        frame: &Frame<'_>,
+    ) -> Step {
+        let steps = self
+            .coords
+            .steps(&Coords::target(&f.path, &frame.vars, "mouse path")?)?;
+        let services = &self.kit.services;
+        let (mut x, mut y) = if f.start.is_unset() {
+            services.input.cursor().ok_or(ActionError::NoCursor)?
+        } else {
+            self.coords.point(&f.start, &frame.vars)?
+        };
+        self.log(id, format!("Follow {} steps from ({x}, {y})", steps.len()));
+        self.screen_changed = true;
+        if !f.start.is_unset() {
+            services.input.move_to(x, y, Motion::Jump)?;
+        }
+        let began = services.clock.now();
+        let mut at = Duration::ZERO;
+        for step in steps.iter() {
+            at += Duration::from_millis(step.ms.into());
+            let left = (began + at).saturating_duration_since(services.clock.now());
+            if services.clock.sleep(left, &services.stop) {
+                return Ok(Flow::Stopped);
+            }
+            x = x.saturating_add(step.dx);
+            y = y.saturating_add(step.dy);
+            services.input.move_to(x, y, Motion::Jump)?;
+        }
         Ok(Flow::Next)
     }
 

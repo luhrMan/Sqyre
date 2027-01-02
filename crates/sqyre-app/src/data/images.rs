@@ -114,7 +114,12 @@ impl Images {
                     self.open.area = images.map(|images| images[0].clone());
                 }
                 Some(DataSelection::Atlas(_)) => {}
-                Some(DataSelection::Point(_) | DataSelection::OverlayButton(_)) | None => {
+                Some(
+                    DataSelection::Point(_)
+                    | DataSelection::MousePath(_)
+                    | DataSelection::OverlayButton(_),
+                )
+                | None => {
                     variant = None;
                 }
             }

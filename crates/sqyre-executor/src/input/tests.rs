@@ -1,11 +1,14 @@
-use crate::test_support::{action, failed, ms, Event, Harness};
-use crate::ActionError;
+use crate::test_support::{action, failed, macro_of, ms, Event, Harness};
+use crate::{ActionError, CoordError, RunError};
 use sqyre_domain::{
-    ActionKind, FocusWindow, Key, Millis, MouseButton, Move, Press, PressInput, PressState,
+    Action, ActionKind, CoordRef, EntityName, FocusWindow, FollowPath, Key, Millis, MouseButton,
+    MousePath, Move, NameKey, PathStep, Press, PressInput, PressState, RunMacro, Track, TrackError,
 };
 use sqyre_ports::test_support::{window, ListedWindows, Sent};
 use sqyre_ports::{Motion, Stroke};
+use sqyre_validate::RunnableMacro;
 use std::sync::Arc;
+use std::time::Duration;
 
 fn focus(path: &str, title: &str, previous: bool) -> sqyre_domain::Action {
     action(ActionKind::FocusWindow(FocusWindow {
@@ -155,4 +158,124 @@ fn a_stop_between_a_taps_down_and_up_still_lets_the_button_go() {
         }
         assert_eq!(h.timeline.events(), expected);
     }
+}
+
+/// A harness whose program Game has the point Spot at (100, 50) and the
+/// mouse path Open with `track`.
+fn with_path(track: Track) -> Harness {
+    let mut h = Harness::new();
+    h.program("Game", &[("Spot", 100, 50)], &[]);
+    let game = h.catalog.programs.get_mut(&NameKey::of("Game"));
+    let paths = &mut game.expect("Game").mouse_paths;
+    paths.insert(EntityName::new("Open"), MousePath { track });
+    h
+}
+
+fn steps(steps: &[(u32, i32, i32)]) -> Track {
+    let steps = steps.iter().map(|&(ms, dx, dy)| PathStep { ms, dx, dy });
+    Ok(steps.collect())
+}
+
+fn follow(path: &str, start: &str) -> Action {
+    action(ActionKind::FollowPath(FollowPath {
+        path: CoordRef::parse(path),
+        start: CoordRef::parse(start),
+    }))
+}
+
+fn jump(x: i32, y: i32) -> Event {
+    let motion = Motion::Jump;
+    Event::Sent(Sent::Move { x, y, motion })
+}
+
+#[test]
+fn a_path_is_followed_step_by_step_from_its_start_point() {
+    let h = with_path(steps(&[(0, 1, 0), (8, 3, -2), (20, -1, 5)]));
+    h.run(vec![follow("Game~Open", "Game~Spot")]).expect("runs");
+    let sent: Vec<Event> = h.timeline.events();
+    assert_eq!(
+        sent[..7],
+        [
+            jump(100, 50),
+            ms(0),
+            jump(101, 50),
+            ms(8),
+            jump(104, 48),
+            ms(20),
+            jump(103, 53),
+        ]
+    );
+}
+
+#[test]
+fn a_path_with_no_start_point_begins_where_the_mouse_is() {
+    let mut h = with_path(steps(&[(8, 3, 1)]));
+    let err = h.run(vec![follow("Game~Open", "")]).expect_err("unknown");
+    assert!(matches!(failed(&err), ActionError::NoCursor), "{err:?}");
+    assert_eq!(h.timeline.sent(), [Sent::ReleaseAll]);
+
+    h.cursor = Some((10, 20));
+    h.run(vec![follow("Game~Open", "")]).expect("runs");
+    assert!(h.timeline.events().contains(&jump(13, 21)));
+}
+
+#[test]
+fn a_late_step_does_not_delay_the_ones_after_it() {
+    let mut h = with_path(steps(&[(10, 1, 0), (10, 1, 0), (50, 1, 0)]));
+    h.move_takes = Duration::from_millis(15);
+    h.run(vec![follow("Game~Open", "Game~Spot")]).expect("runs");
+    let slept = h.timeline.events().into_iter().filter_map(|e| match e {
+        Event::Slept(d) => Some(d.as_millis()),
+        Event::Sent(_) => None,
+    });
+    // Each step takes 15 ms to send: the second is late at 25 ms, the third
+    // is on time again at 70.
+    assert_eq!(slept.take(3).collect::<Vec<_>>(), [10, 0, 30]);
+}
+
+#[test]
+fn a_stop_ends_a_path_between_two_steps() {
+    let h = with_path(steps(&[(8, 1, 0), (8, 1, 0), (8, 1, 0)]));
+    h.stop_after_sleeps(2);
+    h.run(vec![follow("Game~Open", "Game~Spot")])
+        .expect("a stop is no error");
+    let moves = h.timeline.events();
+    assert!(moves.contains(&jump(101, 50)) && !moves.contains(&jump(102, 50)));
+}
+
+#[test]
+fn a_run_does_not_begin_when_a_path_it_may_follow_has_no_steps() {
+    let press = || {
+        let input = PressInput::Key(Key::A);
+        action(ActionKind::Press(Press::new(input, PressState::Tap)))
+    };
+    let mut h = with_path(Err(TrackError::Missing));
+    let mut off = follow("Game~Open", "Game~Spot");
+    off.flags.disabled = true;
+    h.run(vec![press(), off])
+        .expect("a disabled one is no matter");
+    assert!(h.timeline.sent().contains(&Sent::Key(Key::A, Stroke::Down)));
+
+    let inside = follow("Game~Open", "Game~Spot");
+    let path = inside.id;
+    let looped = action(ActionKind::Loop(sqyre_domain::Loop {
+        subactions: vec![inside],
+        ..Default::default()
+    }));
+    let sub = RunnableMacro::check(&macro_of(vec![looped])).expect("a valid macro");
+    h.lookup = h.lookup.with("Sub", Ok(sub));
+    let run_sub = action(ActionKind::RunMacro(RunMacro {
+        macro_name: EntityName::new("Sub"),
+    }));
+    let before = h.timeline.sent().len();
+    let err = h.run(vec![press(), run_sub]).expect_err("refused");
+    assert_eq!(h.timeline.sent()[before..], [Sent::ReleaseAll]);
+    let RunError::Action { macro_, action, .. } = &err else {
+        panic!("{err:?}");
+    };
+    assert_eq!((macro_.as_str(), *action), ("Sub", path));
+    let ActionError::Coord(CoordError::Track { source, .. }) = failed(&err) else {
+        panic!("{err:?}");
+    };
+    assert_eq!(*source, TrackError::Missing);
 }
