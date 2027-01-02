@@ -284,12 +284,22 @@ impl OverlaySync {
     }
 }
 
+/// Save where the Stop button was dropped.
+pub(crate) fn save_stop_place(core: &mut Core, place: sqyre_overlay::run_controls::StopPlace) {
+    let overlay = &mut core.settings.value.overlay;
+    (overlay.stop_button_x, overlay.stop_button_y) = (place.x, place.y);
+    core.settings.save(&core.platform.jobs);
+}
+
 /// What the Android button host tells the app through.
 #[cfg(target_os = "android")]
 fn android_services(events: &ShellEvents) -> sqyre_overlay::AndroidServices {
     let run_events = events.clone();
     let move_events = events.clone();
     let context_events = events.clone();
+    let state_events = events.clone();
+    let continue_events = events.clone();
+    let stop_events = events.clone();
     sqyre_overlay::AndroidServices {
         windows: Arc::new(sqyre_overlay::overlay_windows::OverlayWindows::new()),
         on_tap_run: Arc::new(move |name: &str| run_events.request_overlay_run(name)),
@@ -299,6 +309,9 @@ fn android_services(events: &ShellEvents) -> sqyre_overlay::AndroidServices {
         on_context: Arc::new(move |id: &str, action: &str| {
             context_events.request_overlay_context(id, action)
         }),
+        run_state: Arc::new(move || state_events.run_state()),
+        on_continue: Arc::new(move || continue_events.request_continue()),
+        on_stop_moved: Arc::new(move |place| stop_events.request_stop_place(place)),
     }
 }
 

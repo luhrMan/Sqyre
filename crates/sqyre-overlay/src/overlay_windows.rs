@@ -61,11 +61,10 @@ impl OverlayWindows {
         w: i32,
         h: i32,
         rgba: &[u8],
-        clickable: bool,
-        relocate: bool,
+        touch: sqyre_android::OverlayTouch,
         label: &str,
     ) -> Result<(), OverlayWindowError> {
-        sqyre_android::bridge::upsert_overlay(id, x, y, w, h, rgba, clickable, relocate, label)
+        sqyre_android::bridge::upsert_overlay(id, x, y, w, h, rgba, touch, label)
             .map_err(|e| map("upsert overlay button", e))
     }
 
@@ -82,6 +81,12 @@ impl OverlayWindows {
     /// Real display size in pixels; `(0, 0)` when the shell cannot tell.
     pub fn display_size(&self) -> (i32, i32) {
         sqyre_android::bridge::display_size().unwrap_or((0, 0))
+    }
+
+    /// Physical pixels to a point; 1 when the shell cannot tell.
+    pub fn density(&self) -> f32 {
+        let density = sqyre_android::bridge::display_density();
+        density.ok().flatten().unwrap_or(1.0)
     }
 
     /// Bring Sqyre's shell forward (a context pick needs a frame to drain).

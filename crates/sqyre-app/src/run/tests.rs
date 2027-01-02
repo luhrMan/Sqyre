@@ -1192,7 +1192,7 @@ fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
     app.launch(&EntityName::<kind::Macro>::new("Slow"), Launch::Toolbar);
     assert_eq!(job_of(&app), Some(active.job), "still the tap's run");
 
-    app.shell_events.request_stop();
+    app.core.platform.bridges.stop.raise();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         app.poll_run();

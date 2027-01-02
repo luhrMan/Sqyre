@@ -161,6 +161,7 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Start" => regular::FLAG,
         "Start minimized" => regular::MINUS_SQUARE,
         "Start row" => regular::FLAG,
+        "Stop button during runs" => regular::STOP,
         "Tag priority" => regular::RANKING,
         "Target" => regular::TARGET,
         "Top" => regular::ARROW_LINE_UP,

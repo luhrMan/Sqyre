@@ -67,7 +67,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - A minimized, covered or hidden window draws nothing, and everything else goes on: macro hotkeys, the tray, on-screen buttons and a run's end work as if it were shown.
 - The desktop app installs a system-tray icon at startup. Its menu is Focus window, Hide application (checked while the window is hidden) and Quit, with a separator before Quit; left-clicking the icon while the window is hidden shows it.
 - Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. So does a run that reaches a Prompt ([waiting-actions.md](../runtime/waiting-actions.md)). Nothing else does: a change to a macro or a program made meanwhile leaves it hidden. Quit closes the app without showing the window first, unless unsaved edits are to be asked about: then the window comes to the front, whether it was hidden, minimized or behind another.
-- With the settings on, closing the window hides it in the tray instead of quitting, and Sqyre starts hidden there. Without a tray neither happens.
+- On Android the icon is in the status bar, by an ongoing notification that is up while Sqyre and its accessibility service both run. A tap on it opens Sqyre, and its one button is Quit, which opens Sqyre too and then quits. It has no Hide: Home hides an app. While the screen is recorded the same notification says so.
+- With the settings on, closing the window hides it in the tray instead of quitting, and Sqyre starts hidden there. Without a tray the window can hide in, as on Android, neither happens.
 - A tray that cannot install is logged and the app runs without one; nothing else changes.
 
 ## Examples
@@ -264,12 +265,16 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-ui/src/shell.rs::only_an_x_server_that_answers_is_used`
 - the one where the window is closed with the setting on, without a tray and with one → Sqyre ends; the window hides and the tray's Hide item is checked  
   `Test: crates/sqyre-app/src/startup/tests.rs::closing_the_window_goes_to_the_tray_only_when_wanted_and_there_is_one`
+- the one where both settings are on and the icon is one the window cannot hide behind → Sqyre starts shown, and closing the window ends it  
+  `Test: crates/sqyre-app/src/startup/tests.rs::a_window_never_hides_behind_an_icon_that_cannot_bring_it_back`
 - the one where the tray's Hide item is clicked from shown, clicked again, hidden again and then Focus window is clicked → hidden with the check mark synced, shown with a focus request, hidden, and shown
   `Test: crates/sqyre-app/src/tests.rs::tray_hide_toggle_and_focus_drive_the_window_hidden_state`
 - the one where a macro is made while the window hides in the tray → the window stays hidden  
   `Test: crates/sqyre-app/src/tests.rs::a_library_change_leaves_a_hidden_window_in_the_tray`
 - the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden
   `Test: crates/sqyre-app/src/tests.rs::tray_quit_requests_close_without_showing_the_window`
+- the one where the window has closed on Android → Sqyre saves, and only then ends its activity and process, without waiting for a touch
+  `Test: crates/sqyre-ui/src/shell.rs::the_end_of_the_window_is_told_after_the_app_is_dropped`
 
 - the one where Farm is selected → its name stands in the middle of the shield's row; a double click makes it a field in place, Enter renames the macro, which stays selected, and Esc keeps the old name without asking
   `Test: crates/sqyre-app/src/title/tests.rs::a_macros_name_stands_in_the_middle_and_a_double_click_renames_it`

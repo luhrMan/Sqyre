@@ -21,7 +21,9 @@ use crate::host_common::StopFn;
 use crate::host_press::overlay_press_kind;
 use crate::overlay_windows::{OverlayWindowError, OverlayWindows};
 use crate::raster::{self, ButtonPaint};
+use crate::run_controls::{RunControl, RunControls, RunState, StopPlace};
 use parking_lot::{Condvar, Mutex};
+use sqyre_android::OverlayTouch;
 use sqyre_domain::LogType;
 use sqyre_domain::{kind, EntityName, NameKey};
 use sqyre_ports::diag::{event_log, note};
@@ -59,6 +61,21 @@ pub struct AndroidHostServices {
     pub on_move: Arc<dyn Fn(&str, i32, i32) + Send + Sync>,
     /// A long-press pick (`disable` / `open_settings` wire words).
     pub on_context: Arc<dyn Fn(&str, &str) + Send + Sync>,
+    /// What the run in flight is doing, known without a frame.
+    pub run_state: Arc<dyn Fn() -> RunState + Send + Sync>,
+    /// Continue was pressed.
+    pub on_continue: Arc<dyn Fn() + Send + Sync>,
+    /// The Stop button was dropped here.
+    pub on_stop_moved: Arc<dyn Fn(StopPlace) + Send + Sync>,
+}
+
+/// The run controls as the app wants them, and how often the user moved
+/// them: one dropped off the screen is drawn again though its place on
+/// the screen stayed the same.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+struct ControlsSlot {
+    wanted: Option<RunControls>,
+    moves: u32,
 }
 
 /// What a tap decides, before anything fires.
@@ -124,6 +141,7 @@ pub struct AndroidButtonHost {
     join: Mutex<Option<JoinHandle<()>>>,
     omit: Arc<OmitState>,
     windows: Arc<OverlayWindows>,
+    controls: Arc<Mutex<ControlsSlot>>,
 }
 
 #[derive(PartialEq)]
@@ -132,8 +150,7 @@ struct Applied {
     y: i32,
     w: u32,
     h: u32,
-    clickable: bool,
-    relocate: bool,
+    touch: OverlayTouch,
     /// Sweep step while busy; `None` when the face is idle.
     phase_step: Option<u8>,
 }
@@ -147,7 +164,9 @@ impl AndroidButtonHost {
         let show_over_sqyre = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
         let omit = Arc::new(OmitState::new());
-        install_input_handlers(&specs, &services);
+        let controls = Arc::new(Mutex::new(ControlsSlot::default()));
+        install_input_handlers(&specs, &controls, &services);
+        let controls_t = Arc::clone(&controls);
         let stop_t = Arc::clone(&stop);
         let specs_t = Arc::clone(&specs);
         let relocate_t = Arc::clone(&relocate);
@@ -158,7 +177,15 @@ impl AndroidButtonHost {
         let join = match thread::Builder::new()
             .name("sqyre-android-overlay".into())
             .spawn(move || {
-                host_loop(specs_t, relocate_t, show_over_t, services, omit_t, stop_t);
+                host_loop(
+                    specs_t,
+                    controls_t,
+                    relocate_t,
+                    show_over_t,
+                    services,
+                    omit_t,
+                    stop_t,
+                );
             }) {
             Ok(join) => join,
             Err(e) => {
@@ -178,11 +205,17 @@ impl AndroidButtonHost {
             join: Mutex::new(Some(join)),
             omit,
             windows: windows_host,
+            controls,
         })
     }
 
     pub fn set_buttons(&self, buttons: Vec<AndroidButtonSpec>) {
         *self.specs.lock() = buttons;
+    }
+
+    /// The run controls to show during a run; `None` for none.
+    pub fn set_run_controls(&self, wanted: Option<RunControls>) {
+        self.controls.lock().wanted = wanted;
     }
 
     pub fn set_relocate(&self, enabled: bool) {
@@ -226,6 +259,7 @@ impl Drop for AndroidButtonHost {
 
 fn install_input_handlers(
     specs: &Arc<Mutex<Vec<AndroidButtonSpec>>>,
+    controls: &Arc<Mutex<ControlsSlot>>,
     services: &AndroidHostServices,
 ) {
     let specs_click = Arc::clone(specs);
@@ -233,7 +267,19 @@ fn install_input_handlers(
     let press_stops = Arc::clone(&services.press_stops);
     let stop_raiser = Arc::clone(&services.stop_raiser);
     let on_tap_run = Arc::clone(&services.on_tap_run);
+    let on_continue = Arc::clone(&services.on_continue);
     let click = Arc::new(move |id: &str| {
+        if let Some(control) = RunControl::from_id(id) {
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-android: run control pressed: {}", control.label()),
+            );
+            match control {
+                RunControl::Stop => stop_raiser(),
+                RunControl::Continue => on_continue(),
+            }
+            return;
+        }
         let name = {
             let specs = specs_click.lock();
             specs
@@ -276,7 +322,24 @@ fn install_input_handlers(
 
     let specs_move = Arc::clone(specs);
     let on_move = Arc::clone(&services.on_move);
+    let controls_move = Arc::clone(controls);
+    let windows_move = Arc::clone(&services.windows);
+    let on_stop_moved = Arc::clone(&services.on_stop_moved);
     let moved = Arc::new(move |id: &str, x: i32, y: i32| {
+        if let Some(control) = RunControl::from_id(id) {
+            let Some(was) = controls_move.lock().wanted else {
+                return;
+            };
+            let place = was.dropped(control, (x, y), windows_move.display_size());
+            // The app first: a frame in between puts the saved place back.
+            on_stop_moved(place);
+            let mut slot = controls_move.lock();
+            slot.moves = slot.moves.wrapping_add(1);
+            if let Some(wanted) = &mut slot.wanted {
+                wanted.place = place;
+            }
+            return;
+        }
         {
             let mut specs = specs_move.lock();
             if let Some(btn) = specs.iter_mut().find(|b| b.id == id) {
@@ -324,6 +387,7 @@ fn install_input_handlers(
 
 fn host_loop(
     specs: Arc<Mutex<Vec<AndroidButtonSpec>>>,
+    controls: Arc<Mutex<ControlsSlot>>,
     relocate: Arc<AtomicBool>,
     show_over_sqyre: Arc<AtomicBool>,
     services: AndroidHostServices,
@@ -338,7 +402,11 @@ fn host_loop(
     let mut phases: HashMap<String, f32> = HashMap::new();
     let mut logged_off = false;
     let mut last_tick = Instant::now();
+    let mut controls_up = HashMap::new();
     while !stop.load(Ordering::Relaxed) {
+        // Not hidden from a run's looks as the buttons can be: that is for
+        // the whole run, and the run would have no way to be stopped.
+        reconcile_controls(&controls, &services, &mut controls_up, &mut logged_off);
         if sync_capture_omit(&omit, &services.windows, &mut applied, &mut phases) {
             park(&omit, &stop, IDLE_TICK);
             continue;
@@ -411,13 +479,9 @@ fn sync_capture_omit(
     let seq = gate.seq;
     drop(gate);
     if want {
-        if let Err(e) = windows.clear() {
-            note(
-                LogType::OverlayButtons.failed(),
-                &format!("overlay-android: capture omit clear: {e}"),
-            );
+        for (id, _) in applied.drain() {
+            remove_window(windows, &id);
         }
-        applied.clear();
         phases.clear();
     }
     let mut gate = omit.gate.lock();
@@ -488,48 +552,37 @@ fn reconcile(
             screen_w,
             screen_h,
         );
-        let clickable = (!busy || press_stops) && !relocate && !spec.macro_name.trim().is_empty();
+        let touch = if relocate {
+            OverlayTouch::Relocate
+        } else if (!busy || press_stops) && !spec.macro_name.trim().is_empty() {
+            OverlayTouch::Press
+        } else {
+            OverlayTouch::Ignore
+        };
         let stamp = Applied {
             x,
             y,
             w: spec.face.w,
             h: spec.face.h,
-            clickable,
-            relocate,
+            touch,
             phase_step: busy.then_some((phase * 32.0) as u8),
         };
         if applied.get(&spec.id) == Some(&stamp) {
             continue;
         }
         let rgba = raster::rasterize_argb(&ButtonPaint::from_face(&spec.face, false, busy, phase));
-        match services.windows.upsert(
+        let drawn = services.windows.upsert(
             &spec.id,
             x,
             y,
             spec.face.w as i32,
             spec.face.h as i32,
             &rgba,
-            clickable,
-            relocate,
+            touch,
             spec.macro_name.trim(),
-        ) {
-            Ok(()) => {
-                applied.insert(spec.id.clone(), stamp);
-                *logged_off = false;
-            }
-            Err(OverlayWindowError::AccessibilityOff) => {
-                if !*logged_off {
-                    note(
-                        LogType::OverlayButtons,
-                        "overlay-android: accessibility service is off; buttons hidden",
-                    );
-                    *logged_off = true;
-                }
-            }
-            Err(e) => note(
-                LogType::OverlayButtons.failed(),
-                &format!("overlay-android: upsert {} failed: {e}", spec.id),
-            ),
+        );
+        if is_up(drawn, &spec.id, logged_off) {
+            applied.insert(spec.id.clone(), stamp);
         }
     }
     let stale: Vec<String> = applied
@@ -540,12 +593,81 @@ fn reconcile(
     for id in stale {
         applied.remove(&id);
         phases.remove(&id);
-        if let Err(e) = services.windows.remove(&id) {
-            note(
-                LogType::OverlayButtons.failed(),
-                &format!("overlay-android: remove {id} failed: {e}"),
-            );
-        }
+        remove_window(&services.windows, &id);
     }
     any_busy
+}
+
+/// Show the run controls the run in flight calls for, and no others.
+fn reconcile_controls(
+    controls: &Mutex<ControlsSlot>,
+    services: &AndroidHostServices,
+    up: &mut HashMap<RunControl, (crate::ButtonFace, u32)>,
+    logged_off: &mut bool,
+) {
+    let slot = *controls.lock();
+    let shown = slot.wanted.map_or_else(Vec::new, |wanted| {
+        wanted.shown((services.run_state)(), services.windows.display_size())
+    });
+    up.retain(|control, _| {
+        let stays = shown.iter().any(|(shown, _)| shown == control);
+        if !stays {
+            remove_window(&services.windows, control.id());
+        }
+        stays
+    });
+    for (control, face) in shown {
+        let stamp = (face, slot.moves);
+        if up.get(&control) == Some(&stamp) {
+            continue;
+        }
+        let rgba = raster::rasterize_argb(&ButtonPaint::from_face(&face, false, false, 0.0));
+        let drawn = services.windows.upsert(
+            control.id(),
+            face.x,
+            face.y,
+            face.w as i32,
+            face.h as i32,
+            &rgba,
+            OverlayTouch::RunControl,
+            control.label(),
+        );
+        if is_up(drawn, control.id(), logged_off) {
+            up.insert(control, stamp);
+        }
+    }
+}
+
+/// Whether window `id` was drawn. Why not is logged, the accessibility
+/// service being off only once.
+fn is_up(drawn: Result<(), OverlayWindowError>, id: &str, logged_off: &mut bool) -> bool {
+    match drawn {
+        Ok(()) => {
+            *logged_off = false;
+            return true;
+        }
+        Err(OverlayWindowError::AccessibilityOff) => {
+            if !*logged_off {
+                note(
+                    LogType::OverlayButtons,
+                    "overlay-android: accessibility service is off; buttons hidden",
+                );
+                *logged_off = true;
+            }
+        }
+        Err(e) => note(
+            LogType::OverlayButtons.failed(),
+            &format!("overlay-android: upsert {id} failed: {e}"),
+        ),
+    }
+    false
+}
+
+fn remove_window(windows: &OverlayWindows, id: &str) {
+    if let Err(e) = windows.remove(id) {
+        note(
+            LogType::OverlayButtons.failed(),
+            &format!("overlay-android: remove {id} failed: {e}"),
+        );
+    }
 }

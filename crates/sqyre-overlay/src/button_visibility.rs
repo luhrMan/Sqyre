@@ -5,6 +5,7 @@
 //! because the activity stops drawing while another app is in front.
 
 use crate::focus_gate::{window_is_our_process, window_matches_program_name};
+use crate::host_common::free_way;
 use sqyre_ports::{WindowBinding, WindowInfo};
 use std::collections::HashMap;
 
@@ -91,8 +92,7 @@ pub fn clamp_origin(x: i32, y: i32, w: u32, h: u32, screen_w: i32, screen_h: i32
     if screen_w <= 0 || screen_h <= 0 {
         return (x, y);
     }
-    let max_x = screen_w.saturating_sub(w as i32).max(0);
-    let max_y = screen_h.saturating_sub(h as i32).max(0);
+    let (max_x, max_y) = free_way((screen_w, screen_h), (w, h));
     (x.clamp(0, max_x), y.clamp(0, max_y))
 }
 

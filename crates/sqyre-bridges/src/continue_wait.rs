@@ -15,8 +15,8 @@ pub enum ContinueSource {
     Unavailable,
     /// A global hook feeds the pressed keys.
     Keys,
-    /// No global keys: only [`ContinueWait::signal_continue`] (a
-    /// notification action) ends a wait, so it takes one chord only.
+    /// No global keys: only [`ContinueWait::signal_continue`] (an
+    /// on-screen button) ends a wait, so it takes one chord only.
     Signal,
 }
 
