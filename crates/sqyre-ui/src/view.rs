@@ -92,16 +92,16 @@ impl SidePanel {
     }
 }
 
-/// What opens a closed side panel from the strip it peeks out with
-/// (`layout.md`). A click or tap on the strip opens it either way.
+/// What opens a closed side panel from what shows of it (`layout.md`): the
+/// right one's strip, the left one's icons. A click or tap opens it either
+/// way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PanelOpening {
-    /// Resting the pointer on the strip for half a second
-    /// opens it until the pointer leaves, or a click in it keeps it
-    /// open.
+    /// Resting the pointer there for a moment opens it until the pointer
+    /// leaves, or a click keeps it open.
     #[default]
     Hover,
-    /// Only a click or tap on the strip opens it.
+    /// Only a click or tap opens it.
     Click,
 }
 
@@ -736,9 +736,7 @@ impl FrameCx {
     /// about, so frame-start is the last moment the focus
     /// still answers truthfully.
     pub(crate) fn snapshot_focus(&self, ctx: &egui::Context) {
-        let layer = ctx.memory(|m| m.focused()).and_then(|focused| {
-            ctx.viewport(|v| v.prev_pass.widgets.get(focused).map(|w| w.layer_id))
-        });
+        let layer = layout::focus_layer(ctx);
         self.window.lock().focus_layer = layer;
     }
 
@@ -1152,7 +1150,8 @@ impl<'a> ShowCx<'a> {
         widgets::temp::set_temp_state(ui.ctx(), was_shown, was_open);
         rest.place = Place::Left;
         rest.rows = RowCount::start();
-        layout::show_dock(ui, &mut open, |ui| {
+        let opening = rest.cx.panel_opening();
+        layout::show_dock(ui, opening, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| view.show(&mut rest.at(ui, path)));
         });
         if open != was_open {
@@ -2166,6 +2165,7 @@ impl<'a> ShowCx<'a> {
                         multi_select: false,
                         space_below: false,
                         keep_selection: true,
+                        arrows: false,
                         row_height,
                     },
                     &focused,

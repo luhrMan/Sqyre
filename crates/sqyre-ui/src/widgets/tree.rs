@@ -886,6 +886,8 @@ pub(crate) struct ShellConfig {
     pub space_below: bool,
     /// A click on empty space leaves the selection as it is.
     pub keep_selection: bool,
+    /// A row that holds others leads with an arrow that opens and closes it.
+    pub arrows: bool,
 }
 
 /// The shared tree shell over `egui_ltreeview` (composition: Rust
@@ -919,8 +921,7 @@ where
         widths,
     } = shown;
     let id = ui.make_persistent_id(path);
-    // With room for icons alone, every row starts at the edge, without an
-    // arrow (`layout.md`).
+    // With room for icons alone, every row starts at the edge (`layout.md`).
     let narrow = crate::layout::narrow(ui);
     let indent = if narrow { Points::ZERO } else { indent() };
     let mut state = TreeViewState::<Id>::load(ui, id).unwrap_or_default();
@@ -1043,7 +1044,7 @@ where
     let paint = std::rc::Rc::new(std::cell::RefCell::new(paint));
     let show_rows = |ui: &mut egui::Ui| {
         super::list::fit_to_whole_viewport(ui);
-        if narrow {
+        if !config.arrows {
             ui.spacing_mut().icon_width = 0.0;
         }
         // A finite max width (the scroll width) so row labels are
@@ -1084,7 +1085,7 @@ where
                     row_height: config.row_height,
                     allow_drag_and_drop: config.allow_drag_and_drop,
                     tree_focused,
-                    narrow,
+                    arrows: config.arrows,
                 };
                 build_level(builder, &level, &mut pos, 0);
             });
@@ -1391,8 +1392,7 @@ struct BuildLevel<'a, Id, F> {
     row_height: f32,
     allow_drag_and_drop: bool,
     tree_focused: bool,
-    /// Dirs have no arrow.
-    narrow: bool,
+    arrows: bool,
 }
 
 fn build_level<Id, F>(
@@ -1420,7 +1420,7 @@ fn build_level<Id, F>(
                 .height(level.row_height)
                 .drop_allowed(level.allow_drag_and_drop)
                 .label_ui(label);
-            if level.narrow {
+            if !level.arrows {
                 dir = dir.closer(|_, _| {});
             }
             let is_open = builder.node(dir);
@@ -1597,6 +1597,7 @@ pub(crate) fn tree_view(
             multi_select: true,
             space_below: true,
             keep_selection: false,
+            arrows: true,
             row_height,
         },
         // These rows take no focus of their own; the tree has it.
