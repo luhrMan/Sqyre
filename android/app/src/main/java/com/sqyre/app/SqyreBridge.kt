@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Path
 import android.net.Uri
 import android.os.Build
@@ -80,9 +81,7 @@ object SqyreBridge {
     /** [MainActivity] started or stopped. */
     @JvmStatic external fun nativeOnShellVisible(visible: Boolean)
 
-    @JvmStatic external fun nativeOnStopRequested()
-
-    @JvmStatic external fun nativeOnContinueRequested()
+    @JvmStatic external fun nativeOnQuitRequested()
 
     /** Window edges covered by system bars, cutouts or the keyboard, in physical pixels. */
     @JvmStatic external fun nativeOnInsets(left: Int, top: Int, right: Int, bottom: Int)
@@ -231,6 +230,14 @@ object SqyreBridge {
         act.runOnUiThread { act.pickDocument(id, mimeTypes) }
     }
 
+    /** End the activity; [MainActivity.onDestroy] ends the process. */
+    @JvmStatic
+    fun finishActivity(): Int = guarded("finishActivity") {
+        val act = activity.get() ?: return@guarded REJECTED
+        act.runOnUiThread { act.finishAndRemoveTask() }
+        OK
+    }
+
     /** API 30+ can capture the screen from the accessibility service. */
     @JvmStatic
     fun screenshotSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -299,7 +306,7 @@ object SqyreBridge {
 
     /**
      * Show or move one overlay button. [rgba] is premultiplied RGBA, `w * h * 4` bytes.
-     * [clickable] is false while the button's macro is running or the editor is relocating.
+     * [touch] is a code of [OverlayWindows.Touch].
      */
     @JvmStatic
     fun upsertOverlay(
@@ -309,16 +316,38 @@ object SqyreBridge {
         w: Int,
         h: Int,
         rgba: ByteArray,
-        clickable: Boolean,
-        relocate: Boolean,
+        touch: Int,
         label: String,
     ): Int = guarded("upsertOverlay") {
         val service = SqyreAccessibilityService.instance ?: return@guarded ACCESSIBILITY_OFF
-        if (OverlayWindows.upsert(service, id, x, y, w, h, rgba, clickable, relocate, label)) {
+        if (OverlayWindows.upsert(service, id, x, y, w, h, rgba, OverlayWindows.Touch.of(touch), label)) {
             OK
         } else {
             REJECTED
         }
+    }
+
+    @JvmStatic
+    fun showStatusIcon(title: String, quit: String): Int = guarded("showStatusIcon") {
+        StatusIcon.show(appContext ?: return@guarded REJECTED, title, quit)
+        OK
+    }
+
+    /** [rgba] is unpremultiplied RGBA, `width * height * 4` bytes. */
+    @JvmStatic
+    fun setStatusPicture(rgba: ByteArray, width: Int, height: Int): Int = guarded("setStatusPicture") {
+        val ctx = appContext ?: return@guarded REJECTED
+        val colors = IntArray(width * height) { i ->
+            val at = i * 4
+            Color.argb(
+                rgba[at + 3].toInt() and 0xFF,
+                rgba[at].toInt() and 0xFF,
+                rgba[at + 1].toInt() and 0xFF,
+                rgba[at + 2].toInt() and 0xFF,
+            )
+        }
+        StatusIcon.setPicture(ctx, Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888))
+        OK
     }
 
     @JvmStatic
@@ -334,6 +363,9 @@ object SqyreBridge {
 
     @JvmStatic
     fun displayWidth(): Int = appContext?.let { DisplaySize.real(it).first } ?: 0
+
+    @JvmStatic
+    fun displayDensityDpi(): Int = appContext?.let { DisplaySize.densityDpi(it) } ?: 0
 
     @JvmStatic
     fun displayHeight(): Int = appContext?.let { DisplaySize.real(it).second } ?: 0

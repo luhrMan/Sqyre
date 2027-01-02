@@ -5,6 +5,8 @@ use sqyre_ports::{TrayCommand, TrayError, TRAY_MENU};
 
 use super::{backend, load_tray_rgba, BackendLink};
 
+pub(super) const CAN_HIDE_WINDOW: bool = true;
+
 /// Flatpak/Snap cannot own `org.kde.StatusNotifierItem-PID-ID`; those
 /// install under the connection's unique name instead (Chromium-style).
 /// Host installs keep the well-known name.

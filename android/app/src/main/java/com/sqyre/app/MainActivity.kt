@@ -21,11 +21,20 @@ class MainActivity : NativeActivity() {
         SqyreBridge.attach(this)
         super.onCreate(savedInstanceState)
         reportInsets()
+        // Quit on the notification of a process that is already gone.
+        if (intent?.action == StatusIcon.ACTION_QUIT) finishAndRemoveTask()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.action == StatusIcon.ACTION_QUIT) SqyreBridge.nativeOnQuitRequested()
     }
 
     override fun onStart() {
         super.onStart()
         SqyreBridge.nativeOnShellVisible(true)
+        // Notifications may have been allowed, or the icon swiped away, since.
+        StatusIcon.update(this)
     }
 
     override fun onStop() {
@@ -40,6 +49,7 @@ class MainActivity : NativeActivity() {
      */
     override fun onDestroy() {
         SqyreBridge.detach(this)
+        StatusIcon.hide(this)
         if (!isFinishing) {
             Log.w(TAG, "activity recreated; restarting the process")
             startActivity(Intent.makeRestartActivityTask(componentName))

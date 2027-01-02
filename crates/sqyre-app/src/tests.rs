@@ -9,7 +9,7 @@ use sqyre_domain::{
     kind, Action, ActionKind, ActionType, CoordRef, EntityName, ItemRef, MacroMeta, NameKey,
 };
 use sqyre_persist::{DataDir, LibraryHandle, Op};
-use sqyre_ports::{Tray, TrayCommand};
+use sqyre_ports::TrayCommand;
 use sqyre_ui::{App, Command, Intent, Path, Segment, Severity};
 
 use crate::core::STEP_NOTE_FOR;
@@ -49,7 +49,6 @@ fn tray_hide_toggle_and_focus_drive_the_window_hidden_state() {
 
     let (mut app, _dir) = fixture_app();
     let tray = std::rc::Rc::new(FakeTray::new(true));
-    assert!(tray.is_active());
     app.tray = Some(tray.clone());
 
     tray.queue(TrayCommand::ToggleHidden);

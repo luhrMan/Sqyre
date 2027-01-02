@@ -8,6 +8,8 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use super::{backend, load_tray_rgba, BackendLink};
 
+pub(super) const CAN_HIDE_WINDOW: bool = true;
+
 /// Menu items are `!Send` (Rc): they stay on the UI thread here.
 pub(super) struct Backend {
     icon: TrayIcon,

@@ -8,8 +8,8 @@ use crate::frame::FrameLayout;
 use crate::pointer::Gesture;
 use crate::screenshot::{shot_delay, MIN_GAP};
 use crate::{
-    frames, parse_app_line, parse_app_list, picks, report_insets, request_continue, request_stop,
-    status, AndroidError, AppIcon, Insets, LaunchableApp,
+    frames, parse_app_line, parse_app_list, picks, report_insets, request_quit, status,
+    AndroidError, AppIcon, Insets, LaunchableApp, OverlayTouch,
 };
 use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JString};
 use jni::refs::Global;
@@ -341,8 +341,7 @@ pub fn upsert_overlay(
     w: i32,
     h: i32,
     rgba: &[u8],
-    clickable: bool,
-    relocate: bool,
+    touch: OverlayTouch,
     label: &str,
 ) -> Result<(), AndroidError> {
     let code = with_bridge(|env, class| {
@@ -352,7 +351,7 @@ pub fn upsert_overlay(
         env.call_static_method(
             class,
             jni_str!("upsertOverlay"),
-            jni_sig!("(Ljava/lang/String;IIII[BZZLjava/lang/String;)I"),
+            jni_sig!("(Ljava/lang/String;IIII[BILjava/lang/String;)I"),
             &[
                 (&id).into(),
                 JValue::Int(x),
@@ -360,9 +359,42 @@ pub fn upsert_overlay(
                 JValue::Int(w),
                 JValue::Int(h),
                 (&rgba).into(),
-                JValue::Bool(clickable),
-                JValue::Bool(relocate),
+                JValue::Int(touch.code()),
                 (&label).into(),
+            ],
+        )?
+        .i()
+    })?;
+    status::check(code)
+}
+
+/// End Sqyre's activity, and the process with it.
+pub fn finish_activity() -> Result<(), AndroidError> {
+    call_code(jni_str!("finishActivity"), jni_sig!("()I"), &[])
+}
+
+/// Have the status bar icon up whenever the accessibility service runs,
+/// with a button named `quit` in its notification.
+pub fn show_status_icon(title: &str, quit: &str) -> Result<(), AndroidError> {
+    call_code(
+        jni_str!("showStatusIcon"),
+        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)I"),
+        &[title, quit],
+    )
+}
+
+/// The picture in the status icon's notification, unpremultiplied RGBA.
+pub fn set_status_picture(rgba: &[u8], width: u32, height: u32) -> Result<(), AndroidError> {
+    let code = with_bridge(|env, class| {
+        let rgba = env.byte_array_from_slice(rgba)?;
+        env.call_static_method(
+            class,
+            jni_str!("setStatusPicture"),
+            jni_sig!("([BII)I"),
+            &[
+                (&rgba).into(),
+                JValue::Int(width as i32),
+                JValue::Int(height as i32),
             ],
         )?
         .i()
@@ -393,6 +425,15 @@ pub fn display_size() -> Result<(i32, i32), AndroidError> {
             .i()?;
         Ok((w, h))
     })
+}
+
+/// Physical pixels to a point (dp); `None` when the shell cannot tell.
+pub fn display_density() -> Result<Option<f32>, AndroidError> {
+    let dpi = with_bridge(|env, class| {
+        env.call_static_method(class, jni_str!("displayDensityDpi"), jni_sig!("()I"), &[])?
+            .i()
+    })?;
+    Ok((dpi > 0).then_some(dpi as f32 / 160.0))
 }
 
 /// Natives must not unwind into the JVM.
@@ -551,27 +592,12 @@ pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnShellVisible(
     non_snake_case,
     reason = "JNI symbol names are fixed by the Kotlin class"
 )]
-pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnStopRequested(
+pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnQuitRequested(
     _env: EnvUnowned,
     _class: JClass,
 ) {
-    guard("nativeOnStopRequested", || {
-        request_stop();
-        Ok(())
-    });
-}
-
-#[no_mangle]
-#[allow(
-    non_snake_case,
-    reason = "JNI symbol names are fixed by the Kotlin class"
-)]
-pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnContinueRequested(
-    _env: EnvUnowned,
-    _class: JClass,
-) {
-    guard("nativeOnContinueRequested", || {
-        request_continue();
+    guard("nativeOnQuitRequested", || {
+        request_quit();
         Ok(())
     });
 }

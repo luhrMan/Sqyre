@@ -1,17 +1,17 @@
-//! The system tray over ksni (Linux) and tray-icon (Windows): the
-//! icon and its Focus / Hide / Quit menu. Menu picks queue on a
+//! The system tray over ksni (Linux), tray-icon (Windows) and a status
+//! bar notification (Android): the icon and its menu. Menu picks queue on a
 //! channel the app drains each frame; a pick also runs the wake
 //! closure the app installed with, so it lands on a frame even while
 //! the window is shown and idle (or hidden, where the shell ticks).
 
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+use android as platform;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
-mod unsupported;
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
-use unsupported as platform;
 #[cfg(target_os = "windows")]
 mod win;
 #[cfg(target_os = "windows")]
@@ -23,7 +23,6 @@ use std::sync::Arc;
 
 use sqyre_ports::{Tray, TrayCommand, TrayError};
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn backend(op: &'static str, source: impl std::error::Error + Send + Sync + 'static) -> TrayError {
     TrayError::Backend {
         op,
@@ -34,25 +33,16 @@ fn backend(op: &'static str, source: impl std::error::Error + Send + Sync + 'sta
 /// What a backend holds onto: where menu picks go, the app's wake
 /// closure, the app's hidden state (read for the Hide check mark and
 /// the left click), and the identity the icon registers under.
-#[cfg_attr(
-    not(any(target_os = "linux", target_os = "windows")),
-    expect(
-        dead_code,
-        reason = "no system tray on this platform, so nothing sends commands"
-    )
-)]
 struct BackendLink {
     cmd_tx: Sender<TrayCommand>,
     wake: Arc<dyn Fn() + Send + Sync>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     hidden: Arc<AtomicBool>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     id: String,
     title: String,
 }
 
-#[cfg_attr(
-    not(any(target_os = "linux", target_os = "windows")),
-    expect(dead_code, reason = "no system tray on this platform")
-)]
 impl BackendLink {
     fn send(&self, command: TrayCommand) {
         if self.cmd_tx.send(command).is_ok() {
@@ -60,6 +50,7 @@ impl BackendLink {
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn hidden(&self) -> bool {
         self.hidden.load(Ordering::SeqCst)
     }
@@ -78,6 +69,10 @@ impl OsTray {
     /// Register the tray icon under `id`/`title`. `wake` runs on
     /// every menu pick. On failure the caller logs and runs trayless.
     pub fn install(
+        #[cfg_attr(
+            target_os = "android",
+            expect(unused_variables, reason = "a notification has the app's own id")
+        )]
         id: &str,
         title: &str,
         wake: Arc<dyn Fn() + Send + Sync>,
@@ -87,7 +82,9 @@ impl OsTray {
         let link = BackendLink {
             cmd_tx,
             wake,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             hidden: Arc::clone(&hidden),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             id: id.to_string(),
             title: title.to_string(),
         };
@@ -100,8 +97,8 @@ impl OsTray {
 }
 
 impl Tray for OsTray {
-    fn is_active(&self) -> bool {
-        true
+    fn can_hide_window(&self) -> bool {
+        platform::CAN_HIDE_WINDOW
     }
 
     fn poll(&self) -> Vec<TrayCommand> {
@@ -123,7 +120,11 @@ impl Tray for OsTray {
 }
 
 /// The tray pixmap's side, in pixels.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 const TRAY_ICON_SIZE: u32 = 32;
+/// The picture beside the notification's text, 64 dp on a dense screen.
+#[cfg(target_os = "android")]
+const TRAY_ICON_SIZE: u32 = 192;
 
 /// The app icon as unpremultiplied RGBA at [`TRAY_ICON_SIZE`].
 pub(crate) fn load_tray_rgba(accent: sqyre_theme::Color) -> Result<(Vec<u8>, u32, u32), TrayError> {

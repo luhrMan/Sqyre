@@ -7,6 +7,32 @@
 use parking_lot::Mutex;
 use std::sync::Arc;
 
+/// What a touch on an overlay window does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayTouch {
+    /// Nothing; the window still keeps the touch.
+    Ignore,
+    /// A tap presses it, a long press opens its menu.
+    Press,
+    /// A drag moves it.
+    Relocate,
+    /// A tap presses it, a drag moves it, and the taps and swipes of a
+    /// running macro go through to the app below.
+    RunControl,
+}
+
+impl OverlayTouch {
+    /// The number `OverlayWindows.Touch` in the Kotlin shell has for it.
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Ignore => 0,
+            Self::Press => 1,
+            Self::Relocate => 2,
+            Self::RunControl => 3,
+        }
+    }
+}
+
 pub type OverlayClickHandler = Arc<dyn Fn(&str) + Send + Sync>;
 pub type OverlayMoveHandler = Arc<dyn Fn(&str, i32, i32) + Send + Sync>;
 pub type OverlayContextHandler = Arc<dyn Fn(&str, &str) + Send + Sync>;

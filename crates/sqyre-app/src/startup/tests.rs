@@ -26,6 +26,30 @@ fn closing_the_window_goes_to_the_tray_only_when_wanted_and_there_is_one() {
 }
 
 #[test]
+fn a_window_never_hides_behind_an_icon_that_cannot_bring_it_back() {
+    let (mut app, _dir) = fixture_app();
+    app.tray = Some(Rc::new(FakeTray::new(false)));
+    app.startup.finish_intro(&mut app.core.settings.value);
+    app.core.settings.value.data.close_to_tray = true;
+    app.core.settings.value.data.start_minimized = true;
+    app.start();
+    assert!(!app.tray_hidden, "started shown");
+    app.apply(vec![]);
+    assert!(!app.core.cx.window_closed(), "closing ends Sqyre");
+}
+
+#[test]
+fn the_stop_button_is_saved_where_it_was_dropped() {
+    let (mut app, _dir) = fixture_app();
+    let place = sqyre_overlay::run_controls::StopPlace { x: 0.25, y: 0.75 };
+    app.shell_events.request_stop_place(place);
+    app.poll();
+    let overlay = &app.core.settings.value.overlay;
+    assert_eq!((overlay.stop_button_x, overlay.stop_button_y), (0.25, 0.75));
+    assert!(app.shell_events.take_stop_place().is_none());
+}
+
+#[test]
 fn sqyre_starts_hidden_when_wanted_but_not_before_its_first_prompt() {
     let (mut app, _dir) = fixture_app();
     app.tray = Some(Rc::new(FakeTray::new(true)));

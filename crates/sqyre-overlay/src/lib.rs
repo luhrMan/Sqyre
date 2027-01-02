@@ -93,6 +93,7 @@ pub mod popup_menu;
 pub mod raster;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod recording;
+pub mod run_controls;
 #[cfg(target_os = "windows")]
 pub mod win;
 

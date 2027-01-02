@@ -2,7 +2,7 @@
 
 A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, executor and detection as desktop. Android provides backends for the `sqyre-ports` traits. When the OS cannot do something, the call fails with `InputError::Unsupported`, so a desktop macro never silently does something else.
 
-**Status:** `make android` builds a runtime APK and `make android-check` compiles `sqyre-app` plus the Android capture and input backends. Capture, input, focus, OCR, the app picker, the notification Stop/Continue actions, document picks, and overlay buttons are in the tree. None of it has been exercised on a device yet; the phases below say what each one still has to prove.
+**Status:** `make android` builds a runtime APK and `make android-check` compiles `sqyre-app` plus the Android capture and input backends. Capture, input, focus, OCR, the app picker, the status bar icon, the on-screen Stop and Continue, document picks, and overlay buttons are in the tree. None of it has been exercised on a device yet; the phases below say what each one still has to prove.
 
 ## Parity contract
 
@@ -21,8 +21,9 @@ A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, exe
 | Type | Appends to the focused editable field with `ACTION_SET_TEXT`. Custom views that only listen for key events will not see it |
 | Clipboard | `ClipboardManager` |
 | Focus window | `process_path` is the app package. A non-empty `window_title` must equal the app label. The app is launched with an `Intent`. The window picker lists launchable apps (label as title, package as path, launcher icon as the process icon, saved with the program like desktop icons); the active window is the foreground package seen by the accessibility service. The Data Editor folder on a bound program opens that package's system App info screen |
-| Pause continue-key, macro hotkeys, failsafe chord | The process cannot hear global keys. Stop and Continue are actions on the screen-recording notification (Continue ends a single-key Pause; multi-key Pause waits are `Unsupported`), plus the in-app Stop button |
-| Overlay buttons | Accessibility-overlay windows (`TYPE_ACCESSIBILITY_OVERLAY`), one per button. A tap runs the macro while Sqyre is in the background. Program focus and image-search gates still apply. The tray is desktop-only |
+| Pause continue-key, macro hotkeys, failsafe chord | The process cannot hear global keys. Stop and Continue are buttons over the app in front while a macro runs (Continue ends a single-key Pause; multi-key Pause waits are `Unsupported`), plus the in-app Stop button |
+| Overlay buttons | Accessibility-overlay windows (`TYPE_ACCESSIBILITY_OVERLAY`), one per button. A tap runs the macro while Sqyre is in the background. Program focus and image-search gates still apply. |
+| Tray | An ongoing notification with an icon in the status bar: a tap opens Sqyre, its button quits |
 | Selection grab, ScreenCap, MatchCheck | Crop or sample the projection frame (phase 5 for the selection UI) |
 | Coordinate previews, desktop outline | None: a phone shows one app at a time, so they would only see Sqyre |
 | Point, search-area, color and macro recording | Not yet (phase 5). Sqyre cannot see touches in other apps |
@@ -79,11 +80,17 @@ An accessibility gesture is dispatched whole, so a press cannot stay open while 
 
 Each enabled button is a small accessibility-overlay window owned by `SqyreAccessibilityService`, not a `TYPE_APPLICATION_OVERLAY`. From Android 12 an ordinary overlay more opaque than 0.8 does not receive touches unless it is trusted; an accessibility overlay is trusted, and Sqyre already requires that service for taps. The windows are not focusable, and touches outside them pass through, so the game stays the foreground app.
 
-The activity stops drawing while another app is in front, so a host thread (not the egui frame) shows and hides buttons from the foreground package and the image-gate map. A tap starts the macro on that thread. If the macro looks faster than a screenshot allows and recording consent is missing, its first capture asks for it, as it does for Run. While a macro is running, a press stops it when **Press stops run** is on (the default, under Settings → Overlay). When that setting is off, a busy button ignores the tap. Drag-to-relocate works while the Overlay editor is open. Image Search, Find Pixel, and OCR include the buttons unless **Buttons in detection** is off (also under Settings → Overlay). While that is off, the buttons stay hidden for the whole macro and a press cannot stop it; the notification Stop still can. There is no hover tip.
+The activity stops drawing while another app is in front, so a host thread (not the egui frame) shows and hides buttons from the foreground package and the image-gate map. A tap starts the macro on that thread. If the macro looks faster than a screenshot allows and recording consent is missing, its first capture asks for it, as it does for Run. While a macro is running, a press stops it when **Press stops run** is on (the default, under Settings → Overlay). When that setting is off, a busy button ignores the tap. Drag-to-relocate works while the Overlay editor is open. Image Search, Find Pixel, and OCR include the buttons unless **Buttons in detection** is off (also under Settings → Overlay). While that is off, the buttons stay hidden for the whole macro and a press cannot stop it; the Stop button still can. There is no hover tip.
 
 ### Stop and Continue
 
-The screen-recording notification has Continue and Stop macro actions. Stop calls `nativeOnStopRequested`, which reaches the same `StopFlag` the desktop Esc hook uses (`sqyre_android::set_stop_handler`, installed by `ShellEvents::install` in `crates/sqyre-app/src/android/mod.rs`). Continue calls `nativeOnContinueRequested`, which signals `ContinueWait` (`ContinueSource::Signal`) and ends a waiting Pause step.
+While a macro runs, `sqyre_overlay::run_controls` puts a Stop button over every app, and Continue beside it while a Continue-key Wait waits. They are windows of the overlay button host, which asks the run's job what to show (`ShellEvents::run_state`), as no frame runs behind another app. Stop raises the same `StopFlag` the desktop Esc hook uses. Continue signals `ContinueWait` (`ContinueSource::Signal`). Android hands a gesture dispatched while the user holds a button to that button, so a stroke first waits until the button is let go. The buttons' area is excluded from the swipe back, or they could not be dragged from the edge.
+
+A macro must not press them. Before `SqyreAccessibilityService.stroke` dispatches a gesture, `OverlayWindows.underRunControls` makes the controls in its way untouchable, so the gesture reaches the app below, and the controls ignore any touch there until it ends. A touch of the user's cancels a gesture that is under way: when that touch was on a control, the stroke reports success after Stop, and is done again after a drag.
+
+### Status bar icon
+
+`OsTray` on Android is one ongoing notification (`StatusIcon.kt`), up while the app and the accessibility service both run. That service keeps the process alive, so it is no foreground service; `ProjectionService` runs under the same notification while it records. Android hides it until notifications are allowed (Settings → Permissions), and from Android 14 the user can swipe it away; it is back when Sqyre next comes to the front. Quit opens `MainActivity`, because the app asks about unsaved edits first and runs no frame behind another app, and arrives as `nativeOnQuitRequested`. Once the window has closed and the app is dropped, `ShellOptions::on_closed` finishes the activity: eframe would leave its loop only at the next event, and a phone at rest sends none.
 
 ### File picks
 
@@ -119,10 +126,10 @@ Exit: a macro moves, taps, swipes, long-presses, scrolls, and types into another
 
 ### 5. Launch, overlay, record
 
-Done: Focus Window launches a package, the window picker lists launchable apps, Continue is on the notification, image/zip picks use the Storage Access Framework, and overlay buttons are accessibility-overlay windows. Still to do:
+Done: Focus Window launches a package, the window picker lists launchable apps, Continue is on the screen, image/zip picks use the Storage Access Framework, and overlay buttons are accessibility-overlay windows. Still to do:
 - point, search-area, color and macro recording. The accessibility service cannot see another app's touch points.
 
-Exit: an overlay button runs a macro, Stop on the notification halts it, and Pause ends on Continue. That exit is implemented; it still has to be proven on a device.
+Exit: an overlay button runs a macro, Stop on the screen halts it, and Pause ends on Continue. That exit is implemented; it still has to be proven on a device.
 
 ### 6. Touch layout
 

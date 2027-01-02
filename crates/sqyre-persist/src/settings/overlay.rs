@@ -65,6 +65,16 @@ pub struct OverlaySettings {
     pub buttons_in_detection: bool,
     /// Keep overlay buttons on screen while the Sqyre window is in front.
     pub buttons_over_sqyre: bool,
+    /// Show a Stop button over every app while a macro runs, and a
+    /// Continue button beside it while the macro waits for one.
+    pub stop_button_during_runs: bool,
+    /// Where the Stop button is, as the share of the way it can go from
+    /// the left edge to the right.
+    #[field(skip)]
+    pub stop_button_x: f64,
+    /// As `stop_button_x`, from the top edge to the bottom.
+    #[field(skip)]
+    pub stop_button_y: f64,
     /// Button size in points seeded into newly created buttons.
     #[field(kind = Bounded(Bounded::BUTTON_SIZE), section = "New buttons")]
     pub default_button_size: f64,
@@ -93,6 +103,9 @@ impl Default for OverlaySettings {
             press_stops_run: true,
             buttons_in_detection: true,
             buttons_over_sqyre: false,
+            stop_button_during_runs: true,
+            stop_button_x: 1.0,
+            stop_button_y: 0.5,
             default_button_size: 26.0,
             default_corner_radius: 8.0,
             default_border_width: 1.5,
@@ -103,7 +116,17 @@ impl Default for OverlaySettings {
     }
 }
 
-impl sqyre_domain::Unused for OverlaySettings {}
+/// Whether runs have a Stop button. A desktop stops them by its panic key.
+#[cfg(target_os = "android")]
+const STOP_BUTTON: bool = true;
+#[cfg(not(target_os = "android"))]
+const STOP_BUTTON: bool = false;
+
+impl sqyre_domain::Unused for OverlaySettings {
+    fn unused(&self, field: sqyre_domain::FieldId<Self>) -> bool {
+        field == Self::STOP_BUTTON_DURING_RUNS && !STOP_BUTTON
+    }
+}
 
 impl OverlaySettings {
     /// What a button looks for, and how, once it shows only when an item
@@ -134,6 +157,15 @@ impl OverlaySettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stop_button_setting_shows_only_on_a_phone() {
+        use sqyre_domain::Unused;
+        let settings = OverlaySettings::default();
+        let hidden = settings.unused(OverlaySettings::STOP_BUTTON_DURING_RUNS);
+        assert_eq!(hidden, !STOP_BUTTON);
+        assert!(!settings.unused(OverlaySettings::PRESS_STOPS_RUN));
+    }
 
     #[test]
     fn a_new_button_takes_the_settings_and_untouched_ones_change_nothing() {

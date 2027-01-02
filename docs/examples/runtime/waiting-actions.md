@@ -22,7 +22,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 - Wait has two modes: **Timed** (sleep **Time** ms) and **Continue key** (**Message**, **Continue keys**). The other mode's fields are unused ([action-tree.md](../ui/action-tree.md)); Continue key requires a chord.
 - Blank Wait seeds Timed with the default duration.
-- Continue key uses the Android continue path on Android.
+- On Android, which has no keys to press, the Continue button on the screen ends a Continue-key Wait ([overlay-buttons.md](overlay-buttons.md)).
 
 ### Prompt
 

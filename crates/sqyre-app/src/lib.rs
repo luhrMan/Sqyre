@@ -349,7 +349,7 @@ impl SqyreApp {
             return;
         }
         self.start_hooks();
-        if self.core.settings.value.data.start_minimized && self.tray.is_some() {
+        if self.core.settings.value.data.start_minimized && self.can_hide_window() {
             self.set_tray_visible(false);
         }
     }
@@ -369,7 +369,14 @@ impl SqyreApp {
 
     /// Whether closing the window hides it in the tray.
     fn closes_to_tray(&self) -> bool {
-        self.core.settings.value.data.close_to_tray && self.tray.is_some()
+        self.core.settings.value.data.close_to_tray && self.can_hide_window()
+    }
+
+    /// Whether there is a tray icon the window can hide behind.
+    fn can_hide_window(&self) -> bool {
+        self.tray
+            .as_ref()
+            .is_some_and(|tray| tray.can_hide_window())
     }
 
     /// Follow the settings that say how Sqyre starts and closes.
@@ -612,6 +619,11 @@ impl SqyreApp {
             selected,
             draft,
         };
+        // Before the sync, which would put it back where it was saved.
+        if let Some(place) = self.shell_events.take_stop_place() {
+            overlay::save_stop_place(&mut self.core, place);
+            self.overlay.follow_settings(&self.core);
+        }
         self.overlay.sync(&self.core, &editing);
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         {
@@ -1446,6 +1458,16 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
                 top,
                 right,
                 bottom,
+            }
+        }),
+        // The event loop would end only at the next event, and a phone
+        // at rest sends none.
+        on_closed: Some(|| {
+            if let Err(error) = sqyre_android::bridge::finish_activity() {
+                sqyre_ports::diag::note(
+                    LogType::Application.failed(),
+                    &format!("android: could not finish the activity: {error}"),
+                );
             }
         }),
         ..sqyre_ui::ShellOptions::default()

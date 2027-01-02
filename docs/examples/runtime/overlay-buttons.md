@@ -15,6 +15,13 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - The button of the running macro shows the moving Sqyre S, the app's loading spinner, in place of its icon, on every desktop.
 - The running mark follows the macro that started the run; selecting another macro in the list does not move or clear it.
 
+### Stop and Continue on Android
+
+- While a macro runs on Android, a round Stop button is over every app, Sqyre included. While the macro waits for its continue key, a Continue button is beside it, on the side with more room. Settings → Overlay turns both off; on a desktop that setting does not show.
+- Only the user can press them. A macro's tap or swipe over them goes through to the app below.
+- Stop starts in the middle of the right edge. A drag moves it, and Continue with it; it stays on the screen, is there again at the next run, and keeps its share of the way across when the screen turns. A drag does not stop the run or make its action fail.
+- They stay up during a run's looks at the screen, also with **Buttons in detection** off: that hides the other buttons for the whole run.
+
 ### Hub fan
 
 - Satellites fan inward from a right-edge hub, stay on the monitor near corners, and do not overlap at high DPI. They are placed against the current hub position whatever order the specs arrive in.
@@ -56,6 +63,18 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/sqyre-overlay/src/macro_overlay.rs::the_running_mark_follows_the_run_session_not_a_selection`
 - the one where a button's macro runs on Wayland → the S on it moves
   `Test: crates/sqyre-overlay/src/linux/wayland/mod.rs::a_busy_buttons_spinner_moves`
+- the one where a macro runs on Android, then waits for its continue key, then ends → Stop, then Stop and Continue, then neither; with the setting off none show  
+  `Test: crates/sqyre-overlay/src/run_controls.rs::stop_shows_during_a_run_and_continue_while_it_waits`
+- the one where a run on Android ends while another app is in front → its controls go, though Sqyre draws no frame  
+  `Test: crates/sqyre-app/src/android/mod.rs::the_run_controls_follow_the_run_without_a_frame`
+- the one where Stop shows for the first time → it is in the middle of the right edge, Continue to its left  
+  `Test: crates/sqyre-overlay/src/run_controls.rs::stop_starts_in_the_middle_of_the_right_edge_with_continue_inward`
+- the one where Stop is dropped at a place, then past the corner → it is there, then in the corner  
+  `Test: crates/sqyre-overlay/src/run_controls.rs::stop_stays_where_it_is_dropped_and_on_the_screen`
+- the one where Continue is dragged → Stop moves as far  
+  `Test: crates/sqyre-overlay/src/run_controls.rs::dragging_continue_takes_stop_along`
+- the one where Stop was dropped somewhere → the settings hold that place  
+  `Test: crates/sqyre-app/src/startup/tests.rs::the_stop_button_is_saved_where_it_was_dropped`
 - the one where a press lands outside an open fan or menu → it dismisses once, and a press on the menu title does nothing
   `Test: crates/sqyre-overlay/src/host_core.rs::an_outside_press_dismisses_the_open_fan_once`  
   `Test: crates/sqyre-overlay/src/popup_menu.rs::the_cancel_row_and_outside_presses_dismiss`

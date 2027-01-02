@@ -1,6 +1,6 @@
 //! The Android shell's Rust half: [`ShellEvents`], one slot per
 //! FFI boundary the `sqyre-android` bridge exposes —
-//! notification Stop and Continue, overlay-button runs, and
+//! overlay-button runs, the run controls over other apps, and
 //! document picks. The app owns every slot value and hands them
 //! over once ([`ShellEvents::install`]); no static
 //! holds a kit or a handler (I9). The overlay hosts themselves
@@ -17,6 +17,7 @@ pub use shell::{install_shell_handlers, DocumentPicks};
 use sqyre_bridges::{Bridges, ContinueSource, ContinueWait, StopFlag};
 use sqyre_domain::{kind, EntityName};
 use sqyre_executor::{Launch, RunKit};
+use sqyre_overlay::run_controls::{RunState, StopPlace};
 use sqyre_persist::Settings;
 use sqyre_ui::{JobId, Jobs, Path, Problems};
 
@@ -25,8 +26,8 @@ pub use kit::AndroidKit;
 use crate::catalog::LibraryLookup;
 
 /// How a continue wait can end on this platform: desktop hooks
-/// feed keys; Android has no global keys, so only the
-/// notification's Continue signal ends a wait (one chord only).
+/// feed keys; Android has no global keys, so only its on-screen
+/// Continue button ends a wait (one chord only).
 pub fn continue_source() -> ContinueSource {
     #[cfg(target_os = "android")]
     {
@@ -58,6 +59,8 @@ struct Shared {
     pending_moves: Mutex<Vec<sqyre_overlay::OverlayButtonMove>>,
     /// Context picks queued by the overlay host, drained per frame.
     pending_contexts: Mutex<Vec<sqyre_overlay::OverlayButtonContextAction>>,
+    /// Where the Stop button was dropped last, taken per frame.
+    pending_stop_place: Mutex<Option<StopPlace>>,
 }
 
 /// The app's shell slots, handed to the Android bridge once. A tap
@@ -95,22 +98,35 @@ impl ShellEvents {
 
     /// Hand the slots to the kept bridge, once, at startup.
     pub fn install(&self) {
-        let stop_events = self.clone();
-        let continue_events = self.clone();
         let run_events = self.clone();
-        install_shell_handlers(
-            Arc::new(move || stop_events.request_stop()),
-            Arc::new(move || continue_events.request_continue()),
-            Arc::new(move |name| run_events.request_overlay_run(name)),
-        );
+        install_shell_handlers(Arc::new(move |name| run_events.request_overlay_run(name)));
     }
 
-    /// Notification Stop: raise the one stop flag.
-    pub fn request_stop(&self) {
-        self.stop.raise();
+    /// What the run in flight is doing. Asks the run's job, as no frame
+    /// clears an ended run while another app is in front.
+    pub fn run_state(&self) -> RunState {
+        match self.active() {
+            Some(run) if !self.jobs.is_done(run.job) => {
+                if self.continue_wait.is_waiting() {
+                    RunState::Waiting
+                } else {
+                    RunState::Running
+                }
+            }
+            Some(_) | None => RunState::Idle,
+        }
     }
 
-    /// Notification Continue: end a one-chord wait, if one waits.
+    /// The Stop button was dropped at `place`, to save on the next frame.
+    pub fn request_stop_place(&self, place: StopPlace) {
+        *self.shared.pending_stop_place.lock() = Some(place);
+    }
+
+    pub fn take_stop_place(&self) -> Option<StopPlace> {
+        self.shared.pending_stop_place.lock().take()
+    }
+
+    /// The Continue button: end a one-chord wait, if one waits.
     pub fn request_continue(&self) {
         self.continue_wait.signal_continue();
     }
@@ -274,10 +290,33 @@ mod tests {
     }
 
     #[test]
-    fn stop_raises_the_runs_stop_flag() {
+    fn the_run_controls_follow_the_run_without_a_frame() {
         let (events, bridges, _problems) = events();
-        events.request_stop();
-        assert!(bridges.stop.signal().is_stopped());
+        assert_eq!(events.run_state(), RunState::Idle);
+        let waiter = bridges.continue_wait.clone();
+        let (go, started) = std::sync::mpsc::channel::<()>();
+        let job = events.jobs.spawn(move || {
+            started.recv().expect("the test lets it go");
+            let wait = ChordWait {
+                keys: vec![Key::Esc],
+                hold_repeat: false,
+            };
+            waiter.wait_for_chord(&[wait], &StopSignal::never())
+        });
+        events.note_active(EntityName::new("Farm"), job);
+        assert_eq!(events.run_state(), RunState::Running);
+        go.send(()).expect("the run waits for it");
+        let until = |state: RunState| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while events.run_state() != state {
+                assert!(Instant::now() < deadline, "never {state:?}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        until(RunState::Waiting);
+        events.request_continue();
+        until(RunState::Idle);
+        assert!(events.is_running(), "no frame has cleared the run yet");
     }
 
     #[test]
