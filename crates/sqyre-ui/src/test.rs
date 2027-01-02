@@ -2869,7 +2869,7 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut sort = ListSort::default();
             let names = crate::RefOption::named(&self.names);
-            cx.search_row("things", &names, None, &mut self.query, &mut sort, None);
+            cx.search_row("things", &names, None, &mut self.query, &mut sort);
         }
     }
 
@@ -4233,7 +4233,6 @@ pub(crate) mod tests {
                 Some(Command::New),
                 &mut self.query,
                 &mut self.sort,
-                Some(true),
             );
         }
     }
@@ -4471,11 +4470,10 @@ pub(crate) mod tests {
     }
 
     /// New stands in the search field at its right end, after the Clear
-    /// slot. In a panel too narrow for the field and Expand all, that
-    /// stands under the field, inside the panel (`layout.md`).
+    /// slot, inside the panel however narrow (`layout.md`).
     #[test]
-    fn new_ends_the_search_field_and_expand_drops_under_it_in_a_narrow_panel() {
-        for (width, dropped) in [(100.0, true), (400.0, false)] {
+    fn new_ends_the_search_field_in_a_narrow_panel() {
+        for width in [100.0, 400.0] {
             let mut harness = Harness::with_size(search_app(None), [width, 300.0]);
             harness.run_steps(3);
             let field = harness.pair_frames()[0];
@@ -4488,9 +4486,6 @@ pub(crate) mod tests {
                 )),
                 "at {width}: {new:?} in {field:?}"
             );
-            let expand = harness.label_rect("Expand all").expect("its toggle");
-            assert!(expand[2] <= width + 1.0, "at {width}: {expand:?}");
-            assert_eq!(expand[1] >= field.bottom(), dropped, "at {width}");
             harness.type_into_label("Search things", "x");
             harness.run_steps(2);
             let clear = harness.label_rect("Clear search").expect("Clear");
@@ -6391,7 +6386,7 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.name_edit("Name", "", &mut self.name, false);
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
-            cx.search_row("things", &[], None, &mut self.query, &mut self.sort, None);
+            cx.search_row("things", &[], None, &mut self.query, &mut self.sort);
         }
     }
 

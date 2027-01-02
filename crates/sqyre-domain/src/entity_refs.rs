@@ -10,7 +10,7 @@
 
 use crate::{
     kind, ActionKind, Entities, EntityKind, EntityName, EntityRef, FieldMut, FieldRef, FieldSpec,
-    Follow, Macro, NameKey, NameMut, Program, ProgramEntityKind, TagName, Visit,
+    Follow, Macro, NameKey, NameMut, Program, ProgramEntityKind, TagFilter, TagName, Visit,
 };
 use std::fmt;
 
@@ -141,6 +141,12 @@ pub enum EntityChange {
         to: EntityTarget,
     },
     Deleted(EntityTarget),
+    /// The tag `from` is now `to`, and the tags under it are under `to`. A
+    /// tag is no entity: it is only what names it.
+    TagRenamed {
+        from: TagName,
+        to: TagName,
+    },
 }
 impl EntityChange {
     /// `target` renamed to `name`.
@@ -152,13 +158,24 @@ impl EntityChange {
     pub fn is_noop(&self) -> bool {
         match self {
             Self::Renamed { from, to } => from.name() == to.name(),
+            Self::TagRenamed { from, to } => from.as_str() == to.as_str(),
             Self::Deleted(_) => false,
         }
     }
-    /// The entity changed, under its name before the change.
-    pub fn target(&self) -> &EntityTarget {
+    /// The entity changed, under its name before the change; none for a tag.
+    pub fn target(&self) -> Option<&EntityTarget> {
         match self {
-            Self::Renamed { from: target, .. } | Self::Deleted(target) => target,
+            Self::Renamed { from: target, .. } | Self::Deleted(target) => Some(target),
+            Self::TagRenamed { .. } => None,
+        }
+    }
+
+    /// What the entity it renames is called now; `None` for a delete and for
+    /// a tag.
+    pub(crate) fn renamed_to(&self) -> Option<&EntityTarget> {
+        match self {
+            Self::Renamed { to, .. } => Some(to),
+            Self::Deleted(_) | Self::TagRenamed { .. } => None,
         }
     }
 }
@@ -194,7 +211,7 @@ fn name_change(
     if key.is_empty() {
         return None;
     }
-    let target = change.target();
+    let target = change.target()?;
     let in_program = |p: &EntityName<kind::Program>| program == Some(p.key());
     let named = target.kind() == kind
         && target.key() == key
@@ -215,34 +232,58 @@ fn name_change(
     }
 }
 
-/// What a tag becomes under a program rename (tags whose first segment is
-/// the program follow it) or delete (`None` drops it); unchanged tags are
-/// not returned. Segments compare by key, so "game/Raid" follows "Game".
+/// What a tag becomes under the rename of the tag it is under, or of the
+/// program its first segment names, or under that program's delete (`None`
+/// drops it); unchanged tags are not returned. Segments compare by key, so
+/// "game/Raid" follows "Game".
 pub fn tag_change(tag: &TagName, change: &EntityChange) -> Option<Option<TagName>> {
-    let (EntityChange::Renamed {
-        from: EntityTarget::Program(program),
-        ..
-    }
-    | EntityChange::Deleted(EntityTarget::Program(program))) = change
-    else {
-        return None;
-    };
-    let first = tag.key().segments().first()?;
-    if first != program.key() {
-        return None;
-    }
     match change {
-        EntityChange::Renamed { to, .. } => {
-            let new_name = to.name();
-            let rest: Vec<&str> = tag.segments().skip(1).collect();
-            Some(Some(TagName::new(if rest.is_empty() {
-                new_name.to_string()
-            } else {
-                format!("{new_name}/{}", rest.join("/"))
-            })))
+        EntityChange::TagRenamed { from, to } => tag.moved(from.key(), to.as_str()).map(Some),
+        EntityChange::Renamed {
+            from: EntityTarget::Program(program),
+            to,
+        } => tag
+            .moved(&program.key().clone().into(), to.name())
+            .map(Some),
+        EntityChange::Deleted(EntityTarget::Program(program)) => {
+            let of = tag.key().is_under(&program.key().clone().into());
+            of.then_some(None)
         }
-        EntityChange::Deleted(_) => Some(None),
+        EntityChange::Renamed { .. } | EntityChange::Deleted(_) => None,
     }
+}
+
+/// Have each of `list` become what `changed` makes of it: unchanged (`None`),
+/// dropped (`Some(None)`) or another, each once in the end. One site per entry
+/// that changed, called a `noun`, and cleared when it dropped.
+fn follow_each<T: PartialEq + std::fmt::Display>(
+    list: &mut Vec<T>,
+    noun: &str,
+    changed: impl Fn(&T) -> Option<Option<T>>,
+) -> Vec<(String, bool)> {
+    let mut sites = Vec::new();
+    let mut next: Vec<T> = Vec::with_capacity(list.len());
+    for entry in list.drain(..) {
+        let kept = match changed(&entry) {
+            Some(edited) => {
+                sites.push((format!("{noun} “{entry}”"), edited.is_none()));
+                edited
+            }
+            None => Some(entry),
+        };
+        next.extend(kept.filter(|kept| !next.contains(kept)));
+    }
+    *list = next;
+    sites
+}
+
+/// Have the Image Search tag `filters` follow a rename. A delete leaves them:
+/// without its tag a filter would let every item through.
+fn follow_tag_filters(filters: &mut Vec<TagFilter>, change: &EntityChange) -> Vec<(String, bool)> {
+    follow_each(filters, "tag filter", |filter| {
+        let tag = tag_change(filter.tag(), change)??;
+        Some(Some(TagFilter::of(filter.is_include(), &tag)))
+    })
 }
 
 /// Apply `change` to `tags` (deduplicating by key after a rename); one site
@@ -251,24 +292,7 @@ pub fn apply_tag_change(tags: &mut Vec<TagName>, change: &EntityChange) -> Vec<(
     if change.is_noop() {
         return Vec::new();
     }
-    let mut sites = Vec::new();
-    let mut next: Vec<TagName> = Vec::with_capacity(tags.len());
-    for tag in tags.drain(..) {
-        let kept = match tag_change(&tag, change) {
-            Some(edited) => {
-                sites.push((format!("tag “{tag}”"), edited.is_none()));
-                edited
-            }
-            None => Some(tag),
-        };
-        if let Some(kept) = kept {
-            if !next.contains(&kept) {
-                next.push(kept);
-            }
-        }
-    }
-    *tags = next;
-    sites
+    follow_each(tags, "tag", |tag| tag_change(tag, change))
 }
 
 /// Something that holds references to entities: a macro, the catalog (its
@@ -280,8 +304,8 @@ pub trait RefHolder {
     fn preview(&self, change: &EntityChange) -> Vec<RefEdit>;
 }
 
-/// The live hotkey tag filters: a program rename renames the tags naming
-/// it, and a program delete drops them.
+/// The live hotkey tag filters: the rename of a tag or of a program renames
+/// the tags under it, and a program delete drops them.
 pub struct HotkeyTagFilters<'a>(pub &'a mut Vec<TagName>);
 
 impl RefHolder for HotkeyTagFilters<'_> {
@@ -461,6 +485,10 @@ fn follow_field(
                     .map(|(label, cleared)| site(label, cleared)),
             );
         }
+        FieldMut::TagFilters(filters) => {
+            let followed = follow_tag_filters(filters, change).into_iter();
+            sites.extend(followed.map(|(label, cleared)| site(label, cleared)));
+        }
         FieldMut::Nested(inner) => follow_value(inner, program, change, at, sites, cleared),
         FieldMut::Toggle(toggled) => {
             if let Some(inner) = toggled.on_mut() {
@@ -511,7 +539,6 @@ fn follow_field(
         | FieldMut::NumberExpr(_)
         | FieldMut::Color(_)
         | FieldMut::Count(_)
-        | FieldMut::TagFilters(_)
         | FieldMut::Enum(_)
         | FieldMut::Key(_)
         | FieldMut::OptionalKey(_)
@@ -1095,6 +1122,71 @@ overlaybuttons:
         let change = EntityChange::renamed(EntityTarget::Program(EntityName::new("Old")), "New");
         assert_eq!(apply_tag_change(&mut tags, &change).len(), 2);
         assert_eq!(spelled(&tags), ["New", "New/raid", "OldStuff"]);
+    }
+
+    fn retag(from: &str, to: &str) -> EntityChange {
+        EntityChange::TagRenamed {
+            from: from.into(),
+            to: to.into(),
+        }
+    }
+
+    #[test]
+    fn a_renamed_tag_takes_those_under_it_along() {
+        let mut tags: Vec<TagName> = vec![
+            "farm / Wheat".into(),
+            "Farm".into(),
+            "Farmer".into(),
+            "Crops".into(),
+            "Old/Farm".into(),
+        ];
+        assert_eq!(
+            apply_tag_change(&mut tags, &retag("Farm", "Crops")).len(),
+            2
+        );
+        assert_eq!(
+            spelled(&tags),
+            ["Crops/Wheat", "Crops", "Farmer", "Old/Farm"]
+        );
+        let nested = retag("crops/wheat", "Crops/Rye");
+        assert_eq!(apply_tag_change(&mut tags, &nested).len(), 1);
+        assert_eq!(spelled(&tags), ["Crops/Rye", "Crops", "Farmer", "Old/Farm"]);
+        assert!(apply_tag_change(&mut tags, &retag("Crops", "Crops")).is_empty());
+    }
+
+    #[test]
+    fn image_search_tags_follow_a_rename_and_outlive_a_delete() {
+        let mut action = image_search(vec!["Game~Potion"], "Game~Box");
+        if let ActionKind::ImageSearch(search) = &mut action.kind {
+            search.target_tags = ["+Game/rare", "-game", "bare", "-Loot"]
+                .map(crate::TagFilter::new)
+                .into();
+            search.tag_priority = vec!["Game/rare".into(), "Loot".into()];
+        }
+        let mut m = Macro::new(0, vec![]);
+        m.root = root_loop(vec![action]);
+        let seen = |m: &Macro| {
+            let mut seen = Vec::new();
+            m.root.walk(&mut |a| {
+                if let ActionKind::ImageSearch(search) = &a.kind {
+                    seen.extend(search.target_tags.iter().map(ToString::to_string));
+                    seen.extend(search.tag_priority.iter().map(ToString::to_string));
+                }
+            });
+            seen
+        };
+        follow(&mut m, &retag("Loot", "Game"));
+        let joined = ["+Game/rare", "-game", "bare", "Game/rare", "Game"];
+        assert_eq!(seen(&m), joined, "two filters that became one are one");
+        let program = EntityTarget::Program(EntityName::new("Game"));
+        let edits = follow(&mut m, &EntityChange::renamed(program, "Quest"));
+        let site = "Image Search: tag filter “+Game/rare”";
+        assert!(edits.iter().any(|edit| edit.site == site), "{edits:?}");
+        let renamed = ["+Quest/rare", "-Quest", "bare", "Quest/rare", "Quest"];
+        assert_eq!(seen(&m), renamed);
+        let program = EntityTarget::Program(EntityName::new("Quest"));
+        follow(&mut m, &EntityChange::Deleted(program));
+        assert_eq!(seen(&m), ["+Quest/rare", "-Quest", "bare"]);
     }
 
     #[test]

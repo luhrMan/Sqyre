@@ -75,6 +75,7 @@ impl Change {
             Self::Update(updated) => updated.target(),
             Self::SetProgramIcon { target, .. } => AnyTarget::Program(*target),
             Self::Move { targets, .. } => AnyTarget::Action(*targets.first()?),
+            Self::RenameTag { from, .. } => return Some(format!("tag {from}")),
             Self::DeleteBroken(target) => return Some(named(target.kind(), target.name())),
             Self::SeedTemporaryProgram => {
                 return Some(named(EntityKind::Program, TEMPORARY_PROGRAM));
@@ -91,7 +92,9 @@ impl Change {
     /// an edit of the macro.
     pub(super) fn describe(&self, subject: &str) -> String {
         let did = match self {
-            Self::Rename { to, .. } => return format!("renamed {subject} to {to}"),
+            Self::Rename { to, .. } | Self::RenameTag { name: to, .. } => {
+                return format!("renamed {subject} to {to}");
+            }
             Self::Create(Created::Action(..))
             | Self::Duplicate(AnyTarget::Action(_))
             | Self::Delete(AnyTarget::Action(_))

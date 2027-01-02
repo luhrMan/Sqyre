@@ -23,7 +23,7 @@ use crate::Library;
 use sqyre_domain::{
     kind, Action, Atlas, Creatable, Deletable, Duplicable, EntityId, EntityName, InsertSlot, Item,
     Kind, MacroMeta, Mask, MousePath, OverlayButton, Point, ProgramMeta, Renamable, SearchArea,
-    TreeNodeRef, VariableDecl,
+    TagName, TreeNodeRef, VariableDecl,
 };
 use std::fmt;
 use std::sync::Arc;
@@ -194,6 +194,20 @@ impl Op {
         <K as sealed::Held>::rename(target.id, to.as_str().to_string(), replace)
     }
 
+    /// The last segment of the tag `from` changed to `name`, in every macro,
+    /// program, item, Image Search and the hotkey tags; the tags under it
+    /// follow. When that makes it a tag there is, it is refused unless
+    /// `merge` says to join the two.
+    pub fn rename_tag(from: TagName, name: &str, merge: bool) -> Op {
+        Op {
+            change: Change::RenameTag {
+                from,
+                name: name.to_string(),
+                merge,
+            },
+        }
+    }
+
     /// The entity deleted, with what belongs to it; every reference to them
     /// is cleared.
     pub fn delete<K: Deletable + Held>(target: Target<K>) -> Op {
@@ -313,6 +327,11 @@ pub(crate) enum Change {
         target: AnyTarget,
         to: String,
         replace: Option<Replace>,
+    },
+    RenameTag {
+        from: TagName,
+        name: String,
+        merge: bool,
     },
     Delete(AnyTarget),
     /// A broken macro or program entry deleted by name: it has no

@@ -13,7 +13,7 @@ use crate::macros::{MacroEdits, Shown};
 use crate::run::RunState;
 use crate::settings::action_defaults::new_action;
 use crate::view::data::program_path;
-use crate::view::macros::{macro_settings_path, MacroListRow};
+use crate::view::macros::{group_key, macro_settings_path, ListName, MacroListRow};
 use crate::view::settings::SettingsPageView;
 use crate::SqyreApp;
 
@@ -265,6 +265,13 @@ pub(crate) fn open_form(app: &mut SqyreApp) {
 /// Open the left bar's submenu that lists all the page has (`layout.md`).
 pub(crate) fn show_list(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
     set_submenu(harness, Some(Submenu::List));
+}
+
+/// Open the left bar's submenu of the group of the outermost tag `tag`, or
+/// with none of the untagged macros.
+pub(crate) fn show_group(harness: &mut sqyre_ui::test::Harness<SqyreApp>, tag: &str) {
+    let key = group_key(TagName::new(tag).key().segments());
+    set_submenu(harness, Some(Submenu::Group(key)));
 }
 
 /// Close the left bar's submenu so the middle can be used (`layout.md`).
@@ -624,7 +631,11 @@ pub(crate) fn macros_view(app: &mut SqyreApp) -> Shown<'_> {
 /// Rename the macro `id` as its row's menu does: the row is a field then.
 pub(crate) fn open_rename(app: &mut SqyreApp, id: EntityId<kind::Macro>) {
     app.apply(vec![Intent::Run(Path::macro_(id), Command::Rename)]);
-    assert_eq!(app.macros.renamed(), Some(id), "its row is a name field");
+    assert_eq!(
+        app.macros.renamed(),
+        Some(ListName::Macro(id)),
+        "its row is a name field"
+    );
 }
 
 /// The name typed in the list row of the macro being renamed.

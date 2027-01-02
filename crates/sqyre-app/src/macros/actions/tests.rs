@@ -1454,7 +1454,7 @@ fn tree_rows_are_striped_as_they_show() {
     let (mut harness, _dir) = nested_tree();
     let dark =
         |harness: &sqyre_ui::test::Harness<SqyreApp>, rows: &[&str]| harness.on_stripes(rows);
-    crate::test_support::show_list(&mut harness);
+    crate::test_support::show_group(&mut harness, "Crops");
     let macros = ["Barley", "Grain (1)", "Wheat"];
     assert_eq!(dark(&harness, &macros), [true, false, true]);
     crate::test_support::hide_list(&mut harness);
@@ -1472,10 +1472,10 @@ fn tree_rows_are_striped_as_they_show() {
     harness.run_steps(3);
     assert_eq!(dark(&harness, &actions), [false, true, false, false, true]);
     crate::test_support::show_list(&mut harness);
-    harness.type_into_text_box("Search macros", "Wheat");
+    harness.type_into_text_box("Search macros", "e");
     harness.run_steps(3);
-    let found = ["Grain (1)", "Wheat"];
-    assert_eq!(dark(&harness, &found), [true, false]);
+    let found = ["Barley", "Wheat"];
+    assert_eq!(dark(&harness, &found), [false, true]);
 }
 
 /// Every node of the slice form sits inside the window: a row

@@ -868,8 +868,6 @@ impl<Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static>
 pub(crate) struct ShellOutcome<Id> {
     /// The rows a click or key selected, or none.
     pub selected: Vec<Id>,
-    /// An arrow key selected them, stepping through the rows.
-    pub stepped: bool,
     /// Empty space of the tree was clicked.
     pub cleared: bool,
     pub toggled: Vec<Id>,
@@ -955,7 +953,6 @@ where
     let selectable = |node: &Id| by_id.get(node).is_some_and(|&index| rows[index].selectable);
     let mut outcome = ShellOutcome {
         selected: Vec::new(),
-        stepped: false,
         cleared: false,
         toggled: Vec::new(),
         actions: Vec::new(),
@@ -1014,7 +1011,6 @@ where
                 let target = visible[next].clone();
                 state.set_one_selected(target.clone());
                 outcome.selected = vec![target.clone()];
-                outcome.stepped = true;
                 reveal = Some(target);
             }
         }

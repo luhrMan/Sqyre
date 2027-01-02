@@ -419,7 +419,7 @@ pub struct SettingsSectionsView<'a> {
 impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let filters = !self.query.trim().is_empty();
-        cx.bar_list("settings", filters, None, |cx| self.show_list(cx));
+        cx.bar_list("settings", filters, |cx| self.show_list(cx));
         cx.scroll_vertical(|cx| self.show_rows(cx));
     }
 }
@@ -428,7 +428,7 @@ impl SettingsSectionsView<'_> {
     /// The sections under the settings search.
     fn show_list(&mut self, cx: &mut ShowCx<'_>) {
         let names = RefOption::named(self.names);
-        cx.search_row("settings", &names, None, self.query, self.sort, None);
+        cx.search_row("settings", &names, None, self.query, self.sort);
         if self.sections.is_empty() {
             cx.empty_list(self.query, "No settings");
             return;

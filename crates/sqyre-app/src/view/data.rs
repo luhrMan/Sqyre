@@ -374,7 +374,6 @@ impl ProgramListView<'_> {
             Some(Command::New),
             self.query,
             self.sort,
-            None,
         );
         if self.programs.is_empty() {
             cx.empty_list(self.query, "No programs yet");
@@ -448,7 +447,7 @@ impl View for ProgramListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         // Reserved before the list scrolls (`layout.md`).
         self.show_tabs(cx);
-        cx.bar_list("programs", false, None, |cx| self.show_list(cx));
+        cx.bar_list("programs", false, |cx| self.show_list(cx));
         self.show_rows(cx);
     }
 }
@@ -516,7 +515,6 @@ impl View for DataCenterView<'_> {
             (!self.tab.is_tool()).then_some(Command::New),
             self.query,
             self.sort,
-            None,
         );
         if !self.program_selected {
             cx.text("Select a program");

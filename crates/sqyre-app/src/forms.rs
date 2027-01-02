@@ -23,8 +23,8 @@ pub(crate) const ACTION_FORM: &[Segment] = &[Segment::Named("page"), Segment::Na
 pub(crate) struct Showing {
     /// It is the page on show.
     pub(crate) page: bool,
-    /// The open submenu of the left bar lists the selected macro.
-    pub(crate) macro_row: bool,
+    /// The open submenu of the left bar lists the row that is a name field.
+    pub(crate) name_row: bool,
     pub(crate) right_panel: bool,
     /// A question about unsaved edits covers the toolbar's popup.
     pub(crate) asking: bool,
@@ -79,7 +79,10 @@ impl SqyreApp {
     pub(crate) fn showing(&self, page: PageKind) -> Showing {
         Showing {
             page: self.page == page,
-            macro_row: self.lists_macro(self.macros.selected()),
+            name_row: {
+                let open = self.submenu.as_ref();
+                open.is_some_and(|submenu| self.macros.lists_name(submenu))
+            },
             right_panel: self.core.settings.value.ui.right_panel_open,
             asking: self.leaving.is_some(),
         }

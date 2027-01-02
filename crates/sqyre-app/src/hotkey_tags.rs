@@ -4,7 +4,7 @@ use sqyre_bridges::{Chord, ChordBinding};
 use sqyre_domain::TagName;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_overlay::focus_gate::{button_is_focus_gated, focus_identity_key, program_owns_focus};
-use sqyre_persist::Settings;
+use sqyre_persist::{Library, Settings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::WindowInfo;
 
@@ -27,6 +27,12 @@ fn picks(filter: &TagName, tags: &[TagName]) -> bool {
     } else {
         tags.iter().any(|tag| tag.key().is_under(filter.key()))
     }
+}
+
+/// Whether `filter` picks any macro of `library`.
+pub(crate) fn picks_any(library: &Library, filter: &TagName) -> bool {
+    let mut macros = library.macros().iter();
+    macros.any(|(_, macro_)| picks(filter, &macro_.meta.tags))
 }
 
 /// The tags whose macros' hotkeys the settings arm.
@@ -73,12 +79,9 @@ fn drop_dead_tags(core: &mut Core) {
     if handle.load_error().is_some() || !library.broken_macros().is_empty() {
         return;
     }
-    core.library.live_filters.retain(|filter| {
-        library
-            .macros()
-            .iter()
-            .any(|(_, macro_)| picks(filter, &macro_.meta.tags))
-    });
+    core.library
+        .live_filters
+        .retain(|filter| picks_any(library, filter));
 }
 
 impl HotkeyTags {
@@ -136,11 +139,8 @@ impl HotkeyTags {
             let tags = owner.into_iter().flat_map(|(name, program, _)| {
                 std::iter::once(TagName::new(name.as_str())).chain(program.meta.tags.clone())
             });
-            tags.filter(|tag| {
-                let mut macros = library.macros().iter();
-                !tag.key().is_empty() && macros.any(|(_, macro_)| picks(tag, &macro_.meta.tags))
-            })
-            .collect()
+            tags.filter(|tag| !tag.key().is_empty() && picks_any(library, tag))
+                .collect()
         });
         core.library.followed_tags = tags;
     }

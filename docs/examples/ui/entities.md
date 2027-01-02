@@ -30,7 +30,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A name is unique within its kind and owner. An action is the one kind known by its place rather than its name, so its name is a label two actions may share. Different kinds may share a name: a point and a search area can both be "Bag".
 - Two names are the same name when they differ only in letter case or in spaces around them: "Farm", "farm" and " FARM " are one name. Case compares alike in every language, with no language's own rules: "Straße" and "STRASSE" are one name, as is an "é" typed as one character or two, but the Turkish "İ" is not "i". A name keeps the spelling it was given, and renaming to another spelling of the same name changes the spelling.
 - A reference names the entity whose name is the same name, however the reference spells it, and follows that entity's rename and delete.
-- Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".
+- Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case; an Image Search tag filter follows the rename alone, as without it the search would let more through. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".
+- A tag is renamed at its group's header in the left bar's submenu ([lists.md](lists.md#selection-and-keys)), its last segment alone. The new name is everywhere at once, as one step to undo: on macros, items and programs, in Image Search tag filters and priorities and in the chosen hotkey tags, and the tags under it go with it. The group of a program's name renames the program. Onto a tag already in use, a prompt asks first: **Merge** makes the two one, and Cancel leaves the name in its field. An empty name is refused.
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from the AI or YAML Macro Builder is new the same way.
 - New in the macro list makes the macro as "New Macro", with a counter while that is taken, selects it and opens its row for its name to be typed: Enter saves it, as an undo step of its own, and Esc keeps the name it got. A search or a closed group that would hide the row gives way. Duplicate, an import and a recording open no name.
 - Every rename of a kind is the same rename, wherever it starts: a macro renamed in its list row, in the window's title ([shell.md](shell.md#panels)) or by saving its YAML under a new name gets the same name checks, and its references and overlay buttons follow.
@@ -150,6 +151,18 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where one tag is spelled "farm", "Farm" and "FARM" → it shows as "FARM"; spelled "farm" and "Farm" → "Farm"  
   `Test: crates/sqyre-domain/src/names.rs::shared_spelling_is_the_first_by_code_point`  
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_group_shows_its_tags_first_spelling`
+- the one where "Farm" is renamed "Crops" among tags "farm / Wheat", "Farm", "Farmer" and "Crops" → "Crops/Wheat", "Crops" once, and "Farmer"  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::a_renamed_tag_takes_those_under_it_along`
+- the one where a macro and a program have the tag Game/raid, renamed Boss → both have Game/Boss, as one change  
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_renamed_tag_is_renamed_on_macros_and_programs`
+- the one where tag Loot is renamed onto GAME, then to its own name in capitals, then to nothing → the first is refused until told to merge, the second goes through, the last is refused  
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_tag_is_joined_with_another_only_when_told_to`
+- the one where Farm is renamed "crops" while Crops is a tag, and Cancel, then Merge, is clicked → the name stays in its field, then both are one tag, once on a macro that had both  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_tag_renamed_onto_another_asks_before_it_merges`
+- the one where the group of program Game is renamed Quest → the program is Quest, with its macros' tags; General has no Rename  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_programs_tag_renames_the_program`
+- the one where an Image Search has the tag filters +Game/rare and -game, and Game is renamed Quest, then deleted → they read +Quest/rare and -Quest, and stay when it is deleted  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::image_search_tags_follow_a_rename_and_outlive_a_delete`
 - the one where tags " game / Raid", "GAME" and "Gamer" follow program "Game" renamed to "Quest", then deleted as "QUEST" → "Quest/Raid" and "Quest", then both are dropped; "Gamer" stays  
   `Test: crates/sqyre-domain/src/entity_refs.rs::a_tag_follows_its_program_spelled_in_another_case`
 - the one where Image Search includes "rare" and excludes "-HOLY" → items tagged "RARE" are searched, and one also tagged "holy" is not  

@@ -284,7 +284,8 @@ fn overwriting_a_program_keeps_references_the_survivor_can_answer() {
     let cleared: Vec<String> = after
         .changes()
         .iter()
-        .map(|c| c.target().to_string())
+        .filter_map(|c| c.target())
+        .map(|target| target.to_string())
         .collect();
     assert!(
         cleared.contains(&"search area “Inv”".to_string()),
@@ -799,4 +800,48 @@ fn a_target_names_its_entity_through_a_rename_and_ops_are_all_or_nothing() {
         "{err}"
     );
     assert_eq!(macro_names(&library), ["Farm", "Inner"]);
+}
+
+/// The tags of macro `name`, as written.
+fn macro_tags(library: &Library, name: &str) -> Vec<String> {
+    let macro_ = library.macros().get(&key(name)).unwrap();
+    macro_.meta.tags.iter().map(TagName::to_string).collect()
+}
+
+#[test]
+fn a_renamed_tag_is_renamed_on_macros_and_programs() {
+    let op = Op::rename_tag("game/RAID".into(), "Boss", false);
+    let after = library().preview(&[op]).unwrap();
+    assert_eq!(macro_tags(after.library(), "Farm"), ["game/Boss"]);
+    let game = after.library().program(&key("Game")).unwrap();
+    assert_eq!(game.meta.tags, [TagName::new("Game/Boss")]);
+    assert_eq!(after.edits().len(), 2);
+    assert_eq!(after.described, "renamed tag game/RAID to Boss");
+}
+
+#[test]
+fn a_tag_is_joined_with_another_only_when_told_to() {
+    let mut library = library();
+    let inner = macro_target(&library, "Inner");
+    let mut draft = library.draft::<MacroMeta>(inner).unwrap();
+    draft.value.tags = vec!["Loot/rare".into()];
+    library = library.preview(&[Op::update(draft)]).unwrap().library;
+
+    let onto = |merge| Op::rename_tag("Loot".into(), "GAME", merge);
+    let refused = library.preview(&[onto(false)]).unwrap_err();
+    assert_eq!(refused.to_string(), "tag “GAME” already exists");
+    let joined = library.preview(&[onto(true)]).unwrap();
+    assert_eq!(macro_tags(joined.library(), "Inner"), ["GAME/rare"]);
+
+    // Into a tag of its own, and the same one spelled another way.
+    for (name, want) in [("Loot/Old", "Loot/Old/rare"), ("LOOT", "LOOT/rare")] {
+        let op = Op::rename_tag("Loot".into(), name, false);
+        let after = library.preview(&[op]).unwrap();
+        assert_eq!(macro_tags(after.library(), "Inner"), [want]);
+    }
+    for blank in ["", " / "] {
+        let op = Op::rename_tag("Loot/rare".into(), blank, true);
+        let refused = library.preview(&[op]).unwrap_err();
+        assert_eq!(refused.to_string(), "name cannot be empty");
+    }
 }

@@ -228,7 +228,7 @@ impl View for TitleView<'_> {
 
 /// Follow what the field of `typed` did: Esc closes it, and so does leaving
 /// it with nothing typed to come back to. Whether to save the name.
-fn name_field_did<T: Copy + PartialEq>(
+fn name_field_did<T: Clone + PartialEq>(
     typed: &mut NameEdit<T>,
     did: RowRenameEvent,
     may_change: bool,

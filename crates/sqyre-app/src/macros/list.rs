@@ -7,7 +7,9 @@ mod tests;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use sqyre_domain::{kind, shared_spelling, EntityName, ListSort, MacroMeta, TagName};
+use sqyre_domain::{
+    kind, shared_spelling, EntityName, Kind, ListSort, MacroMeta, NameKey, TagName,
+};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op, Settings, UiSettings};
 use sqyre_ui::{
@@ -22,7 +24,8 @@ use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
 use crate::view::data::DataTab;
 use crate::view::macros::{
-    groups, HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView, FAVORITES,
+    group_key, groups, HotkeySwitch, ListName, MacroCenterKind, MacroListRow, MacroListView,
+    FAVORITES,
 };
 
 /// The macro list. Which macro is selected is told to it.
@@ -43,14 +46,18 @@ struct Open {
     macros: Vec<Listed>,
     /// Every macro's name, those that do not load last.
     names: Vec<String>,
-    /// `macros` filtered, grouped by tag path and ordered, with the ones
-    /// that do not load.
+    /// `macros` grouped by tag path and ordered, with the ones that do not
+    /// load.
     rows: Vec<MacroListRow>,
-    /// The generation of the problems that `rows` are marked with, once they
-    /// are.
+    /// The whole list: each of them once, filtered and ordered.
+    listed: Vec<MacroListRow>,
+    /// The generation of the problems that the rows are marked with, once
+    /// they are.
     marked: Option<u64>,
-    /// The selected macro's name being typed, in its row.
-    name: NameEdit<MacroId>,
+    /// The name of the selected macro or of a tag being typed, in its row.
+    name: NameEdit<ListName>,
+    /// The tag whose header asked to be renamed last.
+    asked_tag: Option<TagName>,
 }
 
 /// Everything wrong with macro `id` and its actions.
@@ -126,6 +133,16 @@ pub(super) fn holds(rows: &[MacroListRow], id: MacroId) -> bool {
     row_of(rows, id).is_some()
 }
 
+/// What the header of `tag`'s group in `rows` is called.
+fn tag_label<'a>(rows: &'a [MacroListRow], tag: &TagName) -> Option<&'a str> {
+    rows.iter().find_map(|row| match row {
+        MacroListRow::Group { tag: of, label, .. } => {
+            (of.as_ref() == Some(tag)).then_some(label.as_str())
+        }
+        MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => None,
+    })
+}
+
 /// A macro that loads.
 struct Listed {
     id: MacroId,
@@ -193,6 +210,16 @@ pub(super) fn duplicate(core: &mut Core, id: MacroId) -> Option<MacroId> {
 }
 
 impl Listed {
+    /// Whether the search for `query` finds it, by its name or a tag,
+    /// whose spelling has those above it.
+    fn is_found(&self, query: &str) -> bool {
+        name_matches(query, &self.name)
+            || self
+                .tags
+                .iter()
+                .any(|tag| name_matches(query, tag.as_str()))
+    }
+
     /// Its row, in the group whose rows stand at `depth`.
     fn row(&self, depth: usize) -> MacroListRow {
         MacroListRow::Macro {
@@ -208,13 +235,6 @@ impl Listed {
 }
 
 impl MacroList {
-    /// Whether the group `key` shows closed. A filter opens the groups that
-    /// hold a match (lists.md); the collapse itself is kept and returns when
-    /// the query clears.
-    fn is_collapsed(&self, key: &str) -> bool {
-        self.query.trim().is_empty() && self.collapsed.contains(key)
-    }
-
     pub(super) fn new(ui: &UiSettings) -> Self {
         Self {
             open: Open::default(),
@@ -276,12 +296,12 @@ impl MacroList {
 
     /// Rebuild the macro list's display rows: grouped by tag path
     /// (one row per tag — tags are keywords), nested as the path
-    /// nests, filtered by name, tag or group title, ordered by the
+    /// nests, ordered by the
     /// sort (reversing reverses groups too), with untagged and
-    /// broken macros in the trailing Untagged group. Called on a
+    /// broken macros in the trailing Untagged group; then the whole list.
+    /// Called on a
     /// commit, a search-row edit and a group toggle, never per frame.
     pub(super) fn rebuild_rows(&mut self, data: &LibraryData) {
-        use sqyre_domain::NameKey;
         struct Node {
             label: String,
             here: Vec<usize>,
@@ -319,30 +339,9 @@ impl MacroList {
                 ids.len()
             }
         }
-        let visible = |listed: &Listed, query: &str| -> bool {
-            if query.trim().is_empty() || name_matches(query, &listed.name) {
-                return true;
-            }
-            listed.tags.iter().any(|tag| {
-                name_matches(query, tag.as_str())
-                    || tag
-                        .segments()
-                        .scan(String::new(), |prefix, segment| {
-                            if !prefix.is_empty() {
-                                prefix.push('/');
-                            }
-                            prefix.push_str(segment);
-                            Some(name_matches(query, prefix.as_str()))
-                        })
-                        .any(|hit| hit)
-            })
-        };
         let mut root = Node::new(String::new());
         let mut untagged: Vec<usize> = Vec::new();
         for (index, listed) in self.open.macros.iter().enumerate() {
-            if !visible(listed, &self.query) {
-                continue;
-            }
             let mut placed = false;
             let mut seen: Vec<sqyre_domain::TagKey> = Vec::new();
             for tag in &listed.tags {
@@ -409,14 +408,10 @@ impl MacroList {
             } else {
                 node.children.iter().collect()
             };
-            for (key, child) in children {
-                prefix.push(key.clone());
-                let group_key = prefix
-                    .iter()
-                    .map(|k| format!("{k:?}"))
-                    .collect::<Vec<_>>()
-                    .join("/");
-                let collapsed = list.is_collapsed(&group_key);
+            for (segment, child) in children {
+                prefix.push(segment.clone());
+                let key = group_key(prefix);
+                let collapsed = list.collapsed.contains(&key);
                 let programs = program_tag_icons.iter().filter(|(path, _)| path == prefix);
                 let programs: Vec<_> = programs.map(|(_, icon)| icon).collect();
                 let stand_in = if programs.is_empty() {
@@ -430,13 +425,20 @@ impl MacroList {
                 } else {
                     format!("{spelled}/{}", child.label)
                 };
+                let named = TagName::new(tag.clone());
+                // A program's name is its tag's too.
+                let fixed = match prefix.as_slice() {
+                    [program] => kind::Program::KIND.spec().is_fixed(program),
+                    _ => false,
+                };
                 out.push(MacroListRow::Group {
+                    tag: (!fixed).then(|| named.clone()),
                     hotkeys: Some(HotkeySwitch::of(
-                        TagName::new(tag.clone()),
+                        named,
                         data.armed_tags(),
                         data.followed_tags.is_some(),
                     )),
-                    key: group_key,
+                    key,
                     label: child.label.clone(),
                     stand_in,
                     depth,
@@ -456,21 +458,20 @@ impl MacroList {
         // The favorites lead the list, whatever its order, and stand in
         // their tags' groups too.
         let favorites = self.open.macros.iter();
-        let mut favorites: Vec<&Listed> = favorites
-            .filter(|listed| listed.favorite && visible(listed, &self.query))
-            .collect();
+        let mut favorites: Vec<&Listed> = favorites.filter(|listed| listed.favorite).collect();
         if descending {
             favorites.reverse();
         }
         if !favorites.is_empty() {
             rows.push(MacroListRow::Group {
+                tag: None,
                 hotkeys: None,
                 key: FAVORITES.to_string(),
                 label: "Favorites".to_string(),
                 stand_in: ActionIconSpec::Glyph(glyph::STAR),
                 depth: 0,
                 count: favorites.len(),
-                collapsed: self.is_collapsed(FAVORITES),
+                collapsed: false,
                 icons: Vec::new(),
                 problem: None,
             });
@@ -493,7 +494,6 @@ impl MacroList {
             .broken_macros()
             .iter()
             .map(|b| (b.name().as_str().to_string(), b.error().to_string()))
-            .filter(|(name, _)| self.query.trim().is_empty() || name_matches(&self.query, name))
             .collect();
         broken.sort();
         if !untagged.is_empty() || !broken.is_empty() {
@@ -501,6 +501,7 @@ impl MacroList {
                 untagged.reverse();
             }
             rows.push(MacroListRow::Group {
+                tag: None,
                 hotkeys: (!untagged.is_empty()).then(|| {
                     let follows = data.followed_tags.is_some();
                     HotkeySwitch::of(TagName::new(""), data.armed_tags(), follows)
@@ -510,7 +511,7 @@ impl MacroList {
                 stand_in: ActionIconSpec::Glyph(glyph::TAG),
                 depth: 0,
                 count: untagged.len() + broken.len(),
-                collapsed: self.is_collapsed(""),
+                collapsed: false,
                 icons: Vec::new(),
                 problem: None,
             });
@@ -528,12 +529,48 @@ impl MacroList {
             }
         }
         self.open.rows = rows;
+        self.list_all();
         self.open.marked = None;
+    }
+
+    /// Rebuild the whole list from the groups' rows: each macro the search
+    /// finds by its name or a tag, once, in name order whether it loads or
+    /// not.
+    fn list_all(&mut self) {
+        let query = self.query.as_str();
+        let loaded = self.open.macros.iter();
+        let loaded = loaded.filter(|listed| listed.is_found(query));
+        let loaded = loaded.map(|listed| (NameKey::of(&listed.name), listed.row(0)));
+        let broken = self.open.rows.iter().filter_map(|row| match row {
+            MacroListRow::Broken {
+                name,
+                stand_in,
+                problem,
+                ..
+            } if name_matches(query, name) => {
+                let row = MacroListRow::Broken {
+                    name: name.clone(),
+                    stand_in: stand_in.clone(),
+                    problem: problem.clone(),
+                    depth: 0,
+                };
+                Some((NameKey::of(name), row))
+            }
+            MacroListRow::Group { .. }
+            | MacroListRow::Macro { .. }
+            | MacroListRow::Broken { .. } => None,
+        });
+        let mut found: Vec<(NameKey, MacroListRow)> = loaded.chain(broken).collect();
+        found.sort_by(|(one, _), (other, _)| one.cmp(other));
+        if self.sort == ListSort::Descending {
+            found.reverse();
+        }
+        self.open.listed = found.into_iter().map(|(_, row)| row).collect();
     }
 
     /// Mark the rows with the problems of their macros (I17), when those
     /// changed or the rows are new. A closed group is marked for the macros
-    /// it hides.
+    /// it hides; the whole list marks each macro at its one row.
     pub(super) fn mark_problems(&mut self, core: &Core) {
         let problems = core.report.problems.lock();
         let from = Some(problems.generation());
@@ -557,6 +594,11 @@ impl MacroList {
             };
             found.entry(on).or_default().extend(of_row);
         }
+        for row in &mut self.open.listed {
+            if let MacroListRow::Macro { id, problem, .. } = row {
+                *problem = ProblemMark::of(&problems_of(core, &problems, *id));
+            }
+        }
         for (at, row) in rows.iter_mut().enumerate() {
             match row {
                 MacroListRow::Group { problem, .. } | MacroListRow::Macro { problem, .. } => {
@@ -571,7 +613,7 @@ impl MacroList {
     /// The rows that `submenu` of the left bar lists, closed groups' too.
     pub(super) fn rows_in(&self, submenu: &Submenu) -> &[MacroListRow] {
         match submenu {
-            Submenu::List => &self.open.rows,
+            Submenu::List => &self.open.listed,
             Submenu::Group(of) => groups(&self.open.rows)
                 .find(|group| group.key == of)
                 .map_or(&[], |group| group.rows),
@@ -586,32 +628,37 @@ impl MacroList {
         }
     }
 
-    /// Show the row of macro `id`: a search that hides it is cleared, and
-    /// the groups around it open.
+    /// Show the row of macro `id` in the whole list: a search that hides it
+    /// is cleared.
     pub(super) fn reveal(&mut self, data: &LibraryData, id: MacroId) {
-        if !holds(&self.open.rows, id) {
+        if !holds(&self.open.listed, id) {
             self.end_search(data);
         }
-        let above = row_of(&self.open.rows, id).map_or(&[][..], |at| &self.open.rows[..at]);
-        let mut inside = usize::MAX;
-        for row in above.iter().rev() {
-            if let MacroListRow::Group { key, depth, .. } = row {
-                if *depth < inside {
-                    self.collapsed.remove(key);
-                    inside = *depth;
-                }
-            }
-        }
-        self.rebuild_rows(data);
     }
 
-    /// Make the row of macro `id` a field with its name, which takes the
+    /// The name of `of` as its row shows it.
+    fn name_now(&self, library: &Library, of: &ListName) -> Option<String> {
+        match of {
+            ListName::Macro(id) => {
+                let (name, _) = library.macros().by_id(*id)?;
+                Some(name.as_str().to_string())
+            }
+            ListName::Tag(tag) => tag_label(&self.open.rows, tag).map(str::to_string),
+        }
+    }
+
+    /// Make the row of `of` a field with its name, which takes the
     /// keyboard. A name half typed in it stays.
-    pub(super) fn open_name(&mut self, library: &Library, id: MacroId) {
-        if let Some((name, _)) = library.macros().by_id(id) {
-            self.open.name.follow(id, name.as_str());
+    pub(super) fn open_name(&mut self, library: &Library, of: ListName) {
+        if let Some(name) = self.name_now(library, &of) {
+            self.open.name.follow(of, &name);
             self.open.name.ask();
         }
+    }
+
+    /// The tag whose header asked to be renamed.
+    pub(super) fn asked_tag(&self) -> Option<TagName> {
+        self.open.asked_tag.clone()
     }
 
     /// Show the name in its row again, dropping what was typed.
@@ -619,21 +666,49 @@ impl MacroList {
         self.open.name.close();
     }
 
-    /// Keep the name field on the row of `shown`, the selected macro while
-    /// the list shows, and close it for any other.
-    pub(super) fn sync_name(&mut self, library: &Library, shown: Option<MacroId>) {
-        match self.renamed() {
-            Some(id) if shown == Some(id) => match library.macros().by_id(id) {
-                Some((name, _)) => self.open.name.follow(id, name.as_str()),
-                None => self.close_name(),
-            },
-            _ => self.close_name(),
+    /// Keep the name field on its row while that is `shown`, and close it
+    /// otherwise.
+    pub(super) fn sync_name(&mut self, library: &Library, shown: bool) {
+        let of = self.renamed().filter(|_| shown);
+        let name = of.as_ref().and_then(|of| self.name_now(library, of));
+        match of.zip(name) {
+            Some((of, name)) => self.open.name.follow(of, &name),
+            None => self.close_name(),
         }
     }
 
-    /// The macro whose name is typed over.
-    pub(super) fn renamed(&self) -> Option<MacroId> {
+    /// What is being renamed.
+    pub(super) fn renamed(&self) -> Option<ListName> {
         self.open.name.of()
+    }
+
+    /// Whether `submenu` lists the row of what is being renamed.
+    pub(super) fn lists_name(&self, submenu: &Submenu) -> bool {
+        let rows = self.rows_in(submenu);
+        match self.renamed() {
+            Some(ListName::Macro(id)) => holds(rows, id),
+            Some(ListName::Tag(tag)) => tag_label(rows, &tag).is_some(),
+            None => false,
+        }
+    }
+
+    /// Whether `library` no longer holds what is being renamed.
+    pub(super) fn name_gone_in(&self, library: &Library) -> bool {
+        match self.renamed() {
+            Some(ListName::Macro(id)) => library.target::<kind::Macro>(id).is_none(),
+            Some(ListName::Tag(tag)) => !crate::hotkey_tags::picks_any(library, &tag),
+            None => false,
+        }
+    }
+
+    /// The name being typed, as a question names it.
+    pub(super) fn describe_name(&self) -> String {
+        let noun = match self.renamed() {
+            Some(ListName::Macro(_)) => "macro",
+            Some(ListName::Tag(_)) => "tag",
+            None => "",
+        };
+        format!("the name of {noun} “{}”", self.open.name.saved)
     }
 
     /// Whether a name was typed that is not the saved one.
@@ -641,9 +716,15 @@ impl MacroList {
         self.open.name.is_dirty()
     }
 
-    /// Renaming macro `id` to what was typed, when that is another name.
-    pub(super) fn renaming(&self, library: &Library, id: MacroId) -> Option<PendingRename> {
-        PendingRename::of_macro(library, id, &self.open.name.text)
+    /// The rename to what was typed, when that is another name.
+    pub(super) fn renaming(&self, library: &Library) -> Option<PendingRename> {
+        match self.renamed()? {
+            ListName::Macro(id) => PendingRename::of_macro(library, id, &self.open.name.text),
+            ListName::Tag(tag) if self.open.name.is_dirty() => {
+                Some(PendingRename::of_tag(library, tag, &self.open.name.text))
+            }
+            ListName::Tag(_) => None,
+        }
     }
 
     /// The list. `may_rename` is whether a name typed may be saved.
@@ -657,6 +738,7 @@ impl MacroList {
     ) -> MacroListView<'a> {
         MacroListView {
             macros: &self.open.rows,
+            listed: &self.open.listed,
             selected: selection.loaded,
             selected_broken: selection.broken.as_ref().map(EntityName::as_str),
             names: &self.open.names,
@@ -667,6 +749,7 @@ impl MacroList {
             compact_headers,
             macro_view,
             renaming: &mut self.open.name,
+            asked_tag: &mut self.open.asked_tag,
             may_change,
             templates: &self.templates,
         }

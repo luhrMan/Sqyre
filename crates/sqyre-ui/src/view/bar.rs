@@ -77,13 +77,7 @@ impl ShowCx<'_> {
     /// The magnifier at the top of the bar. Its submenu is the whole `list`,
     /// whose search takes the keyboard; `/` opens it too. It is lit while a
     /// search `filters` what the page shows.
-    pub fn bar_list(
-        &mut self,
-        list: &str,
-        filters: bool,
-        problem: Option<&ProblemMark>,
-        contents: impl FnOnce(&mut ShowCx<'_>),
-    ) {
+    pub fn bar_list(&mut self, list: &str, filters: bool, contents: impl FnOnce(&mut ShowCx<'_>)) {
         let open = self.cx.submenu == Some(Submenu::List);
         let icon = BarIcon {
             saved: &[],
@@ -91,7 +85,7 @@ impl ShowCx<'_> {
             label: &format!("All {list}"),
             count: None,
             selected: open || filters,
-            problem,
+            problem: None,
         };
         let opened = self.bar_submenu(&icon, Submenu::List, contents);
         let asked = !open && list::slash_pressed(self.ui);

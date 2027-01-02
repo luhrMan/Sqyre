@@ -46,6 +46,8 @@ pub(crate) enum Control {
     Restore(RestoreMode),
     /// Enter in the field of a name.
     NameEntered,
+    /// Rename of a tag, at its group's header.
+    TagRename,
     /// A double click on a name of the title.
     TitleRename,
     /// Enter in the title's field.
@@ -124,6 +126,7 @@ impl Control {
             "restore-overwrite" => Self::Restore(RestoreMode::Overwrite),
             "restore-merge" => Self::Restore(RestoreMode::Merge),
             "name-enter" => Self::NameEntered,
+            "tag-rename" => Self::TagRename,
             "title-rename" => Self::TitleRename,
             "title-enter" => Self::TitleEntered,
             "prompt-answer" => Self::PromptAnswer,

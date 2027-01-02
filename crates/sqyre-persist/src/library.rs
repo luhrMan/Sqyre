@@ -7,8 +7,8 @@ use crate::error::{at, Result};
 use crate::files;
 use crate::DataDir;
 use sqyre_domain::{
-    kind, Entities, EntityId, EntityKind, EntityName, Item, Macro, NameKey, Program, Track,
-    TrackError,
+    kind, Entities, EntityId, EntityKind, EntityName, Item, Macro, NameKey, Program, TagName,
+    Track, TrackError,
 };
 use sqyre_validate::{is_safe_fs_entity_name, ActionFindings, RunnableMacro, ValidateError};
 use std::collections::BTreeMap;
@@ -86,6 +86,17 @@ impl Library {
     /// The macros that loaded, in name order.
     pub fn macros(&self) -> &Entities<kind::Macro, Macro> {
         &self.macros
+    }
+
+    /// Every tag on a macro, as often as it is there.
+    pub fn macro_tags(&self) -> impl Iterator<Item = &TagName> {
+        self.macros.iter().flat_map(|(_, macro_)| &macro_.meta.tags)
+    }
+
+    /// Every tag on an item of a program, as often as it is there.
+    pub fn item_tags(&self) -> impl Iterator<Item = &TagName> {
+        let items = self.programs.iter().flat_map(|(_, p)| p.items.iter());
+        items.flat_map(|(_, item)| &item.tags)
     }
 
     /// The macro whose name has `key`.

@@ -28,14 +28,15 @@ impl<T> Default for NameEdit<T> {
     }
 }
 
-impl<T: Copy + PartialEq> NameEdit<T> {
+impl<T: Clone + PartialEq> NameEdit<T> {
     /// Show the name `of` has now, keeping what was typed over it. While
     /// that name is the saved one, the text is the user's as typed, spaces
     /// around it included.
     pub(crate) fn follow(&mut self, of: T, name: &str) {
         let typed_over = self.is_dirty() && self.text.trim() != name;
-        let keep = self.of == Some(of) && (self.saved == name || typed_over);
-        self.asked_for &= self.of == Some(of);
+        let same = self.of.as_ref() == Some(&of);
+        let keep = same && (self.saved == name || typed_over);
+        self.asked_for &= same;
         self.of = Some(of);
         if self.saved != name {
             self.saved = name.to_string();
@@ -65,7 +66,7 @@ impl<T: Copy + PartialEq> NameEdit<T> {
     }
 
     pub(crate) fn of(&self) -> Option<T> {
-        self.of
+        self.of.clone()
     }
 
     /// Whether a name was typed that is not the saved one.

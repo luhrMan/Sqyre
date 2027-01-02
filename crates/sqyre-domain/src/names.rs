@@ -355,6 +355,13 @@ impl<K: Kind> EntityName<K> {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct TagKey(Box<[NameKey]>);
 
+impl From<NameKey> for TagKey {
+    /// The key of the outermost tag of that name.
+    fn from(segment: NameKey) -> Self {
+        Self(Box::new([segment]))
+    }
+}
+
 impl TagKey {
     /// The keys of the segments, outermost first.
     pub fn segments(&self) -> &[NameKey] {
@@ -429,6 +436,30 @@ impl TagName {
         let out = f(&mut self.spelling);
         self.key = Self::key_of(&self.spelling);
         out
+    }
+
+    /// The tag in the same place whose last segment is `name`, which may
+    /// hold more segments; `None` when `name` has none.
+    pub fn with_last(&self, name: &str) -> Option<Self> {
+        let named = Self::new(name);
+        if named.key().is_empty() {
+            return None;
+        }
+        let mut segments: Vec<&str> = self.segments().collect();
+        segments.pop();
+        segments.extend(named.segments());
+        Some(Self::new(segments.join("/")))
+    }
+
+    /// This tag once the one with the key `from` is called `to`; `None` when
+    /// it is not under that.
+    pub(crate) fn moved(&self, from: &TagKey, to: &str) -> Option<Self> {
+        if !self.key.is_under(from) {
+            return None;
+        }
+        let rest = self.segments().skip(from.segments().len());
+        let segments: Vec<&str> = std::iter::once(to).chain(rest).collect();
+        Some(Self::new(segments.join("/")))
     }
 }
 

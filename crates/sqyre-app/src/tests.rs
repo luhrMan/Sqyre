@@ -571,6 +571,8 @@ fn a_problem_marks_its_row_and_its_macros() {
     crate::test_support::hide_list(&mut harness);
     // In the action tree the mark's tip shows alone, without the row's.
     let row_tip = "Search area";
+    harness.hover_at([600.0, 600.0]);
+    harness.run();
     let named = harness.label_rects(row_tip).len();
     harness.hover_label("Error: bad blur");
     harness.run();

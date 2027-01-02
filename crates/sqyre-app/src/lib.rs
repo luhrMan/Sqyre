@@ -985,6 +985,16 @@ impl SqyreApp {
             (Control::ImportAi, PageKind::Macros) => self.macros.import_ai(&mut self.core),
             (Control::HotkeyTags, PageKind::Macros) => self.arm_other_tags(),
             (Control::PromptAnswer, _) => self.run.answered(&self.core.library, path),
+            (Control::TagRename, PageKind::Macros) => {
+                if gate.may_change() {
+                    self.rename_tag(path);
+                }
+            }
+            (Control::NameEntered, PageKind::Macros) if path.has_field("tag") => {
+                if gate.may_change() {
+                    self.save_macro_edits(MacroEdits::Name);
+                }
+            }
             (Control::NameEntered, page) => {
                 if self.command_enabled(path, Command::Rename) {
                     self.save_entered_name(page, path);
@@ -1008,7 +1018,10 @@ impl SqyreApp {
             (Control::Restore(mode), PageKind::Settings) => self.restore_backup(mode),
             // The page of these is no longer the one on show.
             (
-                Control::StartRecording | Control::ImportAi | Control::HotkeyTags,
+                Control::StartRecording
+                | Control::ImportAi
+                | Control::HotkeyTags
+                | Control::TagRename,
                 PageKind::Data | PageKind::Settings,
             )
             | (Control::ButtonMacro, PageKind::Macros | PageKind::Settings)

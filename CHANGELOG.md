@@ -7,7 +7,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Window and layout
 
 - Everything themed takes your accent colour and changes with it at once, now also the shield, the window and tray icons, the Quick Access Hub, overlay buttons and the boxes drawn on the desktop. In Settings each can have a colour of its own instead.
-- The left panel is now a narrow bar of icons that stays at the window's edge: your favorite macros and tag groups, your programs, or the Settings sections. Click an icon to pick it, or to open a group's macros beside it. A favorite is a star, or the emoji in its name. The magnifier on top, or `/`, opens the whole list by name with its search.
+- The left panel is now a narrow bar of icons that stays at the window's edge: your favorite macros and tag groups, your programs, or the Settings sections. Click an icon to pick it, or to open a group's macros beside it. A favorite is a star, or the emoji in its name. The magnifier on top, or `/`, opens the whole list by name with its search. For macros that is one plain A to Z list, each macro once, and a search finds them by tag too.
 - The Data Editor's tabs are at the bottom of the left bar, as the Macros page's views are.
 - The green + that adds something new is now inside the search box, at its right end, in every list and picker that has one.
 - The closed right panel keeps a thin strip at the window's edge, with a picture of what its form edits, and a mark at the top if anything in it has a problem. Rest the pointer on the strip for half a second, or leave the window by that side, to slide the panel out; a click in it keeps it open. Pointing beside the open panel still marks a place on the desktop; a click there closes the panel. Turn off Settings → Appearance → Open panels on hover to open it with a click instead. The toolbar no longer has buttons for the side panels.
@@ -21,7 +21,8 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - A search over a macro's actions finds them by name, type, item, variable or text, and shows only those and the actions they sit in. The + that adds an action is now inside that search.
 - The Templates button is now at the bottom of the left bar, under the Macros page's views.
-- Right-click a macro and pick Favorite to have it at the top of the list too, in a Favorites group.
+- Right-click a macro and pick Favorite to have it at the top of the left bar.
+- Macros and tags can be renamed in the left bar's popouts: double-click one, or right-click it and pick Rename. A tag's new name goes everywhere the tag is used, and a click on a macro now leaves the popout open.
 - Right-click a macro and pick Disable hotkey to turn off its hotkey alone. The hotkey stays set for when you enable it again.
 - In the macro list, the hotkey button at the right end of a group's row switches its hotkeys on or off. Clicking the rest of the row, or ← and →, opens and closes the group. Each open group has a tinted block behind what it holds.
 - Cells of a search area are chosen in a popup from the program icon at the front of the field. The icon turns into a grid once cells are chosen. A Prompt shows the cells right away.
