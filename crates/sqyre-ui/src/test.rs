@@ -371,8 +371,13 @@ impl<A: App> Harness<A> {
     /// contains `needle`; panics when absent.
     pub fn wheel_largest_label_containing(&mut self, needle: &str, points: f32) {
         let pos = self.largest_center(needle);
+        self.wheel_at(pos.into(), points);
+    }
+
+    /// Turn the wheel up by `points` at the point `[x, y]`.
+    pub fn wheel_at(&mut self, at: [f32; 2], points: f32) {
         let events = &mut self.inner.input_mut().events;
-        events.push(egui::Event::PointerMoved(pos));
+        events.push(egui::Event::PointerMoved(at.into()));
         self.run_steps(1);
         let events = &mut self.inner.input_mut().events;
         events.push(egui::Event::MouseWheel {

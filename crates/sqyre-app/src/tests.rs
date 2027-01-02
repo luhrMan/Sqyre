@@ -1415,10 +1415,11 @@ fn going_to_a_problem_opens_the_place_it_is_fixed_at() {
     assert_eq!(app.page, PageKind::Settings);
     assert_eq!(settings_view(&mut app).selected, SettingsSection::Data);
 
-    let yaml = MacroCenterKind::YamlBuilder.path();
-    let in_yaml = Path::macro_(macro_id).join(yaml.segments().iter().copied());
     for (path, view) in [
-        (in_yaml, MacroCenterKind::YamlBuilder),
+        (
+            crate::macros::yaml_problems_of(macro_id),
+            MacroCenterKind::YamlBuilder,
+        ),
         (
             MacroCenterKind::AiBuilder.path(),
             MacroCenterKind::AiBuilder,

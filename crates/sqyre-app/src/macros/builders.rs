@@ -127,11 +127,35 @@ impl Yaml {
     /// Where the problems of its text show: in the YAML Builder, of the macro
     /// it is of.
     fn problem_path(&self) -> Path {
-        let view = MacroCenterKind::YamlBuilder.path();
         match &self.source {
-            Some(YamlSource::Loaded(id)) => Path::macro_(*id).join(view.segments().iter().copied()),
-            Some(YamlSource::Broken(_) | YamlSource::New) | None => view,
+            Some(YamlSource::Loaded(id)) => yaml_problems_of(*id),
+            Some(YamlSource::Broken(_) | YamlSource::New) | None => {
+                MacroCenterKind::YamlBuilder.path()
+            }
         }
+    }
+
+    /// The macro its text holds, with its name, or why it is refused.
+    fn read(&self) -> Result<(EntityName<kind::Macro>, Macro), Problem> {
+        sqyre_serialize::read_macro_document(&self.text)
+            .map_err(|refused| self.refusal(refused.line, format!("YAML: {refused}")))
+    }
+
+    /// What is wrong with the name its text holds, marked at its line.
+    fn refused_name(&self, message: String) -> Problem {
+        let line = sqyre_serialize::macro_name_line(&self.text);
+        self.refusal(Some(line), message)
+    }
+
+    /// Why its macro does not load, if it does not. What its text does not
+    /// show is about its name.
+    fn load_problem(&self, library: &Library) -> Option<Problem> {
+        let Some(YamlSource::Broken(name)) = &self.source else {
+            return None;
+        };
+        let entry = library.broken_macro(name)?;
+        let of_name = || self.refused_name(format!("YAML: {}", entry.error()));
+        Some(self.read().err().unwrap_or_else(of_name))
     }
 
     /// Why its text is refused: marked at `line` of it when one line causes
@@ -145,6 +169,12 @@ impl Yaml {
     fn is_dirty(&self) -> bool {
         self.source.is_some() && self.text != self.loaded_text
     }
+}
+
+/// Where the problems of the YAML of the loaded macro `id` show.
+pub(crate) fn yaml_problems_of(id: MacroId) -> Path {
+    let view = MacroCenterKind::YamlBuilder.path();
+    Path::macro_(id).join(view.segments().iter().copied())
 }
 
 /// The YAML Builder's text, read and checked: a macro to save.
@@ -191,7 +221,7 @@ impl Builders {
 
     /// Keep the YAML Builder's text on the selected macro as it is saved,
     /// leaving edited text alone but for saying that the macro moved on.
-    /// Empty it while it is not `shown`.
+    /// One that does not load has its line marked from the start. Empty it while it is not `shown`.
     pub(super) fn sync_yaml(&mut self, core: &Core, selection: &Selection, shown: bool) {
         if !shown {
             self.close_yaml(&core.report);
@@ -215,15 +245,23 @@ impl Builders {
             }
             return;
         }
+        self.forget_yaml_problems(&core.report);
+        let yaml = &mut self.yaml;
         yaml.loaded_text.clone_from(&text);
         yaml.text = text;
         yaml.source = Some(wanted);
+        if let Some(problem) = yaml.load_problem(core.library.handle.library()) {
+            core.report.report(problem);
+        }
     }
 
-    /// Empty the YAML Builder, dropping its edits and their problems.
+    /// Empty the YAML Builder, dropping its edits and the problems of its
+    /// text.
     pub(super) fn close_yaml(&mut self, report: &Report) {
         if self.yaml.is_dirty() {
             report.forget(&self.yaml.path());
+        }
+        if self.yaml.source.is_some() {
             self.forget_yaml_problems(report);
         }
         self.yaml.source = None;
@@ -280,25 +318,18 @@ impl Builders {
         let source = self.yaml.source.as_ref()?;
         let scope = self.yaml.path();
         self.forget_yaml_problems(&core.report);
-        let text = &self.yaml.text;
-        let (decoded_name, decoded) = match sqyre_serialize::read_macro_document(text) {
+        let (decoded_name, decoded) = match self.yaml.read() {
             Ok(read) => read,
-            Err(refused) => {
-                let message = format!("YAML: {refused}");
-                let problem = self.yaml.refusal(refused.line, message);
+            Err(problem) => {
                 core.report.report(problem);
                 return None;
             }
-        };
-        let refuse_name = |message: String| {
-            let line = sqyre_serialize::macro_name_line(text);
-            self.yaml.refusal(Some(line), message)
         };
         // An import gets a name that may stand from persist.
         let imports = *source == YamlSource::New;
         let named = sqyre_validate::validate_named(EntityKind::Macro, decoded_name.as_str());
         if let (Err(error), false) = (named, imports) {
-            let problem = refuse_name(format!("YAML: {error}"));
+            let problem = self.yaml.refused_name(format!("YAML: {error}"));
             core.report.report(problem);
             return None;
         }
@@ -319,7 +350,7 @@ impl Builders {
             (Some(_), YamlSource::Loaded(_)) => YamlName::Taken,
             (Some(holder), YamlSource::Broken(_) | YamlSource::New) => {
                 let message = format!("A macro named {} already exists", holder.as_str());
-                YamlName::Refused(refuse_name(message))
+                YamlName::Refused(self.yaml.refused_name(message))
             }
         };
         Some(YamlSave {

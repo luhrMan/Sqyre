@@ -41,7 +41,7 @@ use crate::view::overlays::KeyRecordView;
 use actions::Actions;
 pub(crate) use actions::{item_groups, RowChange};
 use builders::Builders;
-pub(crate) use builders::{YamlName, YamlSave};
+pub(crate) use builders::{yaml_problems_of, YamlName, YamlSave};
 use key_record::{KeyField, KeyForm, KeyRecorder};
 use list::MacroList;
 use meta::Meta;

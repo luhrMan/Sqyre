@@ -26,6 +26,14 @@ pub(crate) struct LineMark {
     pub(crate) mark: ProblemMark,
 }
 
+/// What is wrong with the lines of a text.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LineMarks<'a> {
+    pub(crate) marks: &'a [LineMark],
+    /// The line the user is taken to in this frame.
+    pub(crate) goes_to: Option<usize>,
+}
+
 /// How a text is laid out: its fonts and colours, not where its lines
 /// break.
 type Job<'a> = &'a dyn Fn(&egui::Ui, &str) -> LayoutJob;
@@ -43,7 +51,7 @@ pub(super) struct Look<'a> {
     /// Its colours, when it has any.
     pub(super) job: Option<Job<'a>>,
     /// The lines with a problem, in a box whose lines are numbered.
-    pub(super) marks: &'a [LineMark],
+    pub(super) lines: LineMarks<'a>,
 }
 
 impl<'a> Look<'a> {
@@ -54,7 +62,7 @@ impl<'a> Look<'a> {
             fills: false,
             numbered: false,
             job: None,
-            marks: &[],
+            lines: LineMarks::default(),
         }
     }
 
@@ -263,6 +271,12 @@ pub(super) fn completing(
         }
     }
 
+    if let Some(line) = look.lines.goes_to {
+        let start = value.split_inclusive('\n').take(line).map(str::len).sum();
+        select(ui.ctx(), id, value, start..start);
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+
     let takes = |open: bool| egui::EventFilter {
         horizontal_arrows: true,
         vertical_arrows: true,
@@ -451,14 +465,15 @@ fn scrolled_editor(
         let last_cursor: Option<usize> = temp_state(ui.ctx(), key);
         let now = shown.cursor.map(|cursor| cursor.index.0);
         set_temp_state(ui.ctx(), key, now);
-        // A new problem is scrolled to once.
+        // A new problem is scrolled to once, and again when asked for.
         let key = shown.response.id.with("marked");
         let last: Option<u64> = temp_state(ui.ctx(), key);
-        let first = look.marks.first();
+        let first = look.lines.marks.first();
         let now_marked = first.map(|marked| marked.mark.since());
         set_temp_state(ui.ctx(), key, now_marked);
         let new = first.filter(|_| last != now_marked);
-        if let Some(line) = new.and_then(|marked| shown.line_rect(marked.line)) {
+        let goes_to = look.lines.goes_to.or(new.map(|marked| marked.line));
+        if let Some(line) = goes_to.and_then(|line| shown.line_rect(line)) {
             ui.scroll_to_rect(line, Some(egui::Align::Center));
         }
         (shown, now.is_some() && last_cursor != now)
@@ -532,7 +547,7 @@ fn paint_numbers(
         if top + line[0].size.y < painter.clip_rect().top() {
             continue;
         }
-        let mut marks = look.marks.iter();
+        let mut marks = look.lines.marks.iter();
         if let Some(marked) = marks.find(|marked| marked.line + 1 == number) {
             let size = egui::Vec2::splat(Size::IconMark.points());
             let middle = top + line[0].size.y / 2.0;
