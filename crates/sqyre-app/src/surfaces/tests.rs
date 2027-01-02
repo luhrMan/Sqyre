@@ -14,7 +14,7 @@ use crate::test_support::{
     app_with_macro, commit_program, edit_yaml, macros_view, select_program, set_global_delay,
     tagged_macro,
 };
-use crate::view::macros::{macro_settings_path, templates_path, MacroCenterKind, TreePopup};
+use crate::view::macros::{macro_settings_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::palette_path;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -24,7 +24,6 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
     [
         (Surface::TreePopup, macros_view(app).popup.is_some()),
         (Surface::Submenu, app.submenu.is_some()),
-        (Surface::Templates, app.macros.shows_templates()),
         (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette.view().is_some()),
         (Surface::WindowPicker, app.data.picks_window_for().is_some()),
@@ -135,7 +134,6 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     match surface {
         Surface::TreePopup => app.open_path(&TreePopup::Delays.path()),
         Surface::Submenu => app.open_submenu(sqyre_ui::Submenu::List),
-        Surface::Templates => app.open_path(&templates_path()),
         Surface::Logs => {
             let action = app.macros.selected_action().expect("an action");
             app.open_path(&Path::action(action).child(Segment::Named("logs")));
@@ -191,19 +189,9 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     }
 }
 
-/// What is open once `surface` is: the templates stand in the macro list's
-/// submenu.
-fn standing(surface: Surface) -> Vec<Surface> {
-    match surface {
-        Surface::Templates => vec![Surface::Submenu, surface],
-        _ => vec![surface],
-    }
-}
-
-const ON_THE_MACROS_PAGE: [Surface; 12] = [
+const ON_THE_MACROS_PAGE: [Surface; 11] = [
     Surface::TreePopup,
     Surface::Submenu,
-    Surface::Templates,
     Surface::Logs,
     Surface::Palette,
     Surface::Chooser,
@@ -226,16 +214,12 @@ fn opening_any_surface_closes_the_one_that_was_open() {
             }
             let (mut app, _dir) = shared_hotkey_app();
             open_one(&mut app, first);
-            assert_eq!(open(&mut app), standing(first), "{first:?} opened");
+            assert_eq!(open(&mut app), [first], "{first:?} opened");
             open_one(&mut app, second);
             if first == Surface::RunPrompt {
                 prompt_gone(&app);
             }
-            assert_eq!(
-                open(&mut app),
-                standing(second),
-                "{second:?} over {first:?}"
-            );
+            assert_eq!(open(&mut app), [second], "{second:?} over {first:?}");
             assert_eq!(
                 app.core.platform.bridges.chords.is_suspended(),
                 second == Surface::KeyRecorder,
@@ -251,7 +235,7 @@ fn loading_the_library_again_closes_what_was_open() {
     for surface in ON_THE_MACROS_PAGE.into_iter().filter(|s| s.of_page()) {
         let (mut app, _dir) = shared_hotkey_app();
         open_one(&mut app, surface);
-        assert_eq!(open(&mut app), standing(surface));
+        assert_eq!(open(&mut app), [surface]);
         app.reload_library();
         assert_eq!(open(&mut app), [], "{surface:?}");
     }

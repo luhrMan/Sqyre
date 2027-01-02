@@ -569,6 +569,7 @@ impl MacroList {
             Submenu::Group(of) => groups(&self.open.rows)
                 .find(|group| group.key == of)
                 .map_or(&[], |group| group.rows),
+            Submenu::Templates => &[],
         }
     }
 
@@ -647,7 +648,6 @@ impl MacroList {
         hotkey_tags: &'a mut Vec<TagName>,
         compact_headers: bool,
         may_change: bool,
-        templates_open: bool,
     ) -> MacroListView<'a> {
         MacroListView {
             macros: &self.open.rows,
@@ -663,7 +663,6 @@ impl MacroList {
             renaming: &mut self.open.name,
             may_change,
             templates: &self.templates,
-            templates_open,
         }
     }
 }

@@ -1758,9 +1758,10 @@ impl<'a> ShowCx<'a> {
     }
 
     /// A list's search row (lists.md): filter field, whose magnifier
-    /// offers the orders that `sort` may hold, expand/collapse all when the list is
-    /// grouped (`any_collapsed`: whether any group is closed),
-    /// and the list's `New` command button when `new` is given.
+    /// offers the orders that `sort` may hold and which ends in the
+    /// list's `New` command button when `new` is given, then
+    /// expand/collapse all when the list is grouped
+    /// (`any_collapsed`: whether any group is closed).
     /// Emits `Edited` at the search path when the query or sort
     /// changes and `Run(new)` on `New`. The expand/collapse click
     /// is reported in the outcome for the caller (the group's
@@ -1775,22 +1776,6 @@ impl<'a> ShowCx<'a> {
         sort: &mut dyn sqyre_domain::WireEnum,
         any_collapsed: Option<bool>,
     ) -> SearchOutcome {
-        let none = (0, |_: &mut ShowCx<'_>| {});
-        self.search_row_ending((list, names), new, query, sort, any_collapsed, none)
-    }
-
-    /// [`Self::search_row`] with buttons of the caller's own after the
-    /// list's: how many, and what shows them.
-    pub fn search_row_ending(
-        &mut self,
-        (list, names): (&str, &[RefOption]),
-        new: Option<Command>,
-        query: &mut String,
-        sort: &mut dyn sqyre_domain::WireEnum,
-        any_collapsed: Option<bool>,
-        (buttons, mut end): (usize, impl FnMut(&mut ShowCx<'_>)),
-    ) -> SearchOutcome {
-        let path = self.path.clone();
         let (ui, mut rest) = self.split();
         let outcome = widgets::list::search_row(
             ui,
@@ -1799,9 +1784,6 @@ impl<'a> ShowCx<'a> {
             query,
             sort,
             (new.is_some(), any_collapsed),
-            (buttons, |ui: &mut egui::Ui, rest: &mut Rest<'_>| {
-                end(&mut rest.at(ui, path.clone()));
-            }),
         );
         if outcome.changed {
             let path = self.child_path(Segment::Field("search"));
@@ -2471,7 +2453,7 @@ impl<'a> ShowCx<'a> {
             open_now || escape_clear,
         )
         .show(ui, |ui| {
-            let field = widgets::list::search_field(ui, rest.theme, "commands", query, sort);
+            let field = widgets::list::search_field(ui, rest.theme, "commands", query, sort, None);
             let editor = field.editor;
             if open_now || field.sorted || ui.memory(|memory| memory.focused().is_none()) {
                 editor.request_focus();

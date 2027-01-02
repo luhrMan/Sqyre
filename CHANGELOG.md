@@ -9,6 +9,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Everything themed takes your accent colour and changes with it at once, now also the shield, the window and tray icons, the Quick Access Hub, overlay buttons and the boxes drawn on the desktop. In Settings each can have a colour of its own instead.
 - The left panel is now a narrow bar of icons that stays at the window's edge: your favorite macros and tag groups, your programs, or the Settings sections. Click an icon to pick it, or to open a group's macros beside it. The magnifier on top, or `/`, opens the whole list by name with its search.
 - The Data Editor's tabs are at the bottom of the left bar, as the Macros page's views are.
+- The green + that adds something new is now inside the search box, at its right end, in every list and picker that has one.
 - The closed right panel keeps a thin strip at the window's edge, with a picture of what its form edits, and a mark at the top if anything in it has a problem. Rest the pointer on the strip for half a second, or leave the window by that side, to slide the panel out; a click in it keeps it open. Pointing beside the open panel still marks a place on the desktop; a click there closes the panel. Turn off Settings → Appearance → Open panels on hover to open it with a click instead. The toolbar no longer has buttons for the side panels.
 - The right panel can be dragged as narrow as a twentieth of the window.
 - How many things a tab, a list row, a group or a section holds shows in the same small bubble everywhere, over its top right corner.
@@ -18,6 +19,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Macros
 
+- The Templates button is now at the bottom of the left bar, under the Macros page's views.
 - Right-click a macro and pick Favorite to have it at the top of the list too, in a Favorites group.
 - Right-click a macro and pick Disable hotkey to turn off its hotkey alone. The hotkey stays set for when you enable it again.
 - In the macro list, clicking a group's icon or name switches its hotkeys on or off. A group that is on has a border and the hotkey icon. Clicking the row beside them, or ← and →, opens and closes it. Each open group has a tinted block behind what it holds.

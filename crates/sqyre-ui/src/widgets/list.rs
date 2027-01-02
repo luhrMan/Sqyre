@@ -558,21 +558,28 @@ fn sort_menu(ui: &mut egui::Ui, list: &str, sort: &mut dyn WireEnum) -> bool {
     picked != sort.wire() && sort.set_wire(picked)
 }
 
+/// Shows the button at a search field's right end, given what is typed.
+pub(crate) type ShowAdd<'a> = dyn FnMut(&mut egui::Ui, &str) + 'a;
+
 /// The one search field (`lists.md`, `layout.md`): a bordered
 /// pair with the magnifier, which sorts, inside at the left and
 /// the clear button inside at the right. The clear slot is always
-/// reserved, so appearing or clearing never resizes the field.
+/// reserved, so appearing or clearing never resizes the field. After it, at
+/// the field's right end, stands the button that `add` shows for what is
+/// typed, if any.
 pub(crate) fn search_field(
     ui: &mut egui::Ui,
     theme: &Theme,
     list: &str,
     query: &mut String,
     sort: &mut dyn WireEnum,
+    add: Option<&mut ShowAdd<'_>>,
 ) -> SearchField {
+    let buttons = search_field_buttons(add.is_some());
     let label = format!("Search {list}");
     let (mut cleared, mut sorted) = (false, false);
     let mut response = None;
-    super::pair_frame(ui, theme, |ui| {
+    super::pair_frame_with(ui, theme, buttons, |ui| {
         crate::layout::centred_row(ui, |ui| {
             sorted = sort_menu(ui, list, sort);
             super::row_separator(ui, theme);
@@ -580,7 +587,7 @@ pub(crate) fn search_field(
                 ui,
                 &label,
                 query,
-                super::bare_icon_width(ui),
+                super::bare_icon_width(ui) * buttons as f32,
             );
             if query.is_empty() {
                 ui.allocate_space(egui::vec2(
@@ -590,6 +597,9 @@ pub(crate) fn search_field(
             } else if super::icon_button(ui, &ActionIconSpec::Glyph(glyph::X), "Clear search") {
                 query.clear();
                 cleared = true;
+            }
+            if let Some(add) = add {
+                add(ui, query);
             }
             response = Some(editor);
         });
@@ -601,25 +611,16 @@ pub(crate) fn search_field(
     }
 }
 
-/// [`search_field`] in a row, leaving `buttons` of its width to what
-/// stands after it.
-pub(crate) fn search_field_beside(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    list: &str,
-    query: &mut String,
-    sort: &mut dyn WireEnum,
-    buttons: f32,
-) -> SearchField {
-    let width = (ui.available_width() - buttons).max(0.0);
-    let size = egui::vec2(width, ui.spacing().interact_size.y);
-    ui.allocate_ui(size, |ui| search_field(ui, theme, list, query, sort))
-        .inner
+/// The buttons at the right end of a search field: Clear, and the one that
+/// `adds` to what it searches.
+fn search_field_buttons(adds: bool) -> usize {
+    1 + usize::from(adds)
 }
 
 /// The narrowest a search field gets beside its list's buttons.
-fn search_field_least(ui: &egui::Ui) -> f32 {
-    super::pair_width(ui, sqyre_theme::Size::ScrollMin.points(), 1)
+fn search_field_least(ui: &egui::Ui, adds: bool) -> f32 {
+    let buttons = search_field_buttons(adds);
+    super::pair_width(ui, sqyre_theme::Size::ScrollMin.points(), buttons)
 }
 
 /// Where the search of `list` is told to take the keyboard once it shows.
@@ -639,13 +640,12 @@ pub(crate) fn slash_pressed(ui: &egui::Ui) -> bool {
 }
 
 /// The search row at a list's top (lists.md): the bordered
-/// search field, whose magnifier sorts, then the list's
-/// actions — expand or collapse all when it is grouped (`any_collapsed`), `New`
-/// when `show_new`. The row is always there, even over an
+/// search field, whose magnifier sorts and which ends in `New` when
+/// `show_new`, then expand or collapse all when the list is grouped
+/// (`any_collapsed`). The row is always there, even over an
 /// empty list. The field's hint (`Search {list}`) shows while
 /// it is empty and is its accessible name (`surfaces.md`). What is
-/// typed is completed from `names`, those of the whole list. After
-/// them stand as many buttons of the caller's as `end` says, which it shows.
+/// typed is completed from `names`, those of the whole list.
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
@@ -653,22 +653,20 @@ pub(crate) fn search_row(
     query: &mut String,
     sort: &mut dyn WireEnum,
     (show_new, any_collapsed): (bool, Option<bool>),
-    (extra, mut end): (usize, impl FnMut(&mut egui::Ui, &mut Rest<'_>)),
 ) -> SearchRowOutcome {
     let theme = rest.theme;
     let mut outcome = SearchRowOutcome::default();
-    let trailing = usize::from(any_collapsed.is_some()) + usize::from(show_new) + extra;
-    let buttons = super::bare_icon_width(ui) * trailing as f32;
-    // In a panel too narrow for both, the actions stand under the field.
-    let under = trailing > 0 && ui.available_width() - buttons < search_field_least(ui);
-    let beside = if under { 0.0 } else { buttons };
+    // In a panel too narrow for both, the toggle stands under the field.
+    let under = any_collapsed.is_some()
+        && super::elide::room_before(ui, 1) < search_field_least(ui, show_new);
+    let beside = usize::from(any_collapsed.is_some() && !under);
     crate::layout::centred_row(ui, |ui| {
         // The search field is one bordered pair (`layout.md`):
         // magnifier inside at the left, clear slot inside at the
         // right (always reserved, so typing never shifts the
-        // field), hint as the accessible name. Expand / new stay
-        // outside the pair, after it.
-        // Bound the pair by the trailing buttons actually shown
+        // field), hint as the accessible name, New last. Expand
+        // stays outside the pair, after it.
+        // Bound the pair by the trailing button actually shown
         // beside it, so the row can never grow the panel past
         // its edge (the slice's clipping lesson).
         // Last frame's focus, kept in egui memory: egui surrenders
@@ -677,7 +675,19 @@ pub(crate) fn search_row(
         // the keyboard when the Esc press lands.
         let focus_key = ui.make_persistent_id(("search-row-focus", list));
         let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
-        let field = search_field_beside(ui, theme, list, query, sort, beside);
+        let new = format!("New {list}");
+        let mut new_clicked = false;
+        let mut add = |ui: &mut egui::Ui, _: &str| {
+            new_clicked = add_button(ui, theme, &new, Ok(&new));
+        };
+        let width = super::elide::room_before(ui, beside).max(0.0);
+        let size = egui::vec2(width, ui.spacing().interact_size.y);
+        let field = ui.allocate_ui(size, |ui| {
+            let add: Option<&mut ShowAdd<'_>> = if show_new { Some(&mut add) } else { None };
+            search_field(ui, theme, list, query, sort, add)
+        });
+        let field = field.inner;
+        outcome.new_clicked = new_clicked;
         let response = field.editor;
         outcome.changed = field.cleared || field.sorted;
         // `/` focuses this search unless another field has focus
@@ -719,50 +729,32 @@ pub(crate) fn search_row(
             outcome.changed = true;
             response.request_focus();
         }
-        if !under {
-            search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
-            end(ui, rest);
+        if let Some(any_collapsed) = any_collapsed.filter(|_| !under) {
+            outcome.expand_clicked = expand_button(ui, any_collapsed);
         }
     });
-    if under {
+    if let Some(any_collapsed) = any_collapsed.filter(|_| under) {
         crate::layout::centred_row(ui, |ui| {
-            super::space_before_last(ui, trailing);
-            search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
-            end(ui, rest);
+            super::space_before_last(ui, 1);
+            outcome.expand_clicked = expand_button(ui, any_collapsed);
         });
     }
     outcome
 }
 
-/// The list's actions of a [`search_row`].
-fn search_buttons(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    list: &str,
-    show_new: bool,
-    any_collapsed: Option<bool>,
-    outcome: &mut SearchRowOutcome,
-) {
-    // Expand or collapse all (lists.md): a grouped list's
-    // toggle, labelled by what it will do — expand while any
-    // group is closed, else collapse.
-    if let Some(any_collapsed) = any_collapsed {
-        let (icon, name) = if any_collapsed {
-            (glyph::TREE_STRUCTURE, "Expand all")
-        } else {
-            (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
-        };
-        if super::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
-            outcome.expand_clicked = true;
-        }
-    }
-    let new = format!("New {list}");
-    if show_new && add_button(ui, theme, &new, Ok(&new)) {
-        outcome.new_clicked = true;
-    }
+/// Expand or collapse all (lists.md): a grouped list's toggle, labelled by
+/// what it will do — expand while any group is closed, else collapse.
+/// Returns whether it was clicked.
+fn expand_button(ui: &mut egui::Ui, any_collapsed: bool) -> bool {
+    let (icon, name) = if any_collapsed {
+        (glyph::TREE_STRUCTURE, "Expand all")
+    } else {
+        (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
+    };
+    super::icon_button(ui, &ActionIconSpec::Glyph(icon), name)
 }
 
-/// The `+` that adds to a list, after its search field or its last row,
+/// The `+` that adds to a list, at the end of its search field or after its last row,
 /// named `label`: its hover tip, or why it is disabled.
 pub(crate) fn add_button(
     ui: &mut egui::Ui,
