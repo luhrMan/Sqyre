@@ -36,6 +36,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Action tree
 
 - A Press of the right mouse button fills only that button on the mouse icon.
+- The short line to each action in the tree is in that action's colour. The line down from the action that holds it keeps its own.
 
 ### Forms
 
