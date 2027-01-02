@@ -68,6 +68,12 @@ impl ShowCx<'_> {
         RowOutcome::of(&response, command)
     }
 
+    /// The line between two parts of the bar's icons, centred as they are.
+    pub fn bar_separator(&mut self) {
+        let theme = self.theme;
+        crate::layout::bar_column(self.ui, |ui| crate::widgets::row_separator(ui, theme));
+    }
+
     /// The magnifier at the top of the bar. Its submenu is the whole `list`,
     /// whose search takes the keyboard; `/` opens it too. It is lit while a
     /// search `filters` what the page shows.

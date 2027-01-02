@@ -148,9 +148,15 @@ fn hotkey_mark(meta: &MacroMeta) -> HotkeyMark {
 }
 
 /// What stands for the macro `name` where there is no room for it: its
-/// first emoji, or the icon every macro without one has.
-fn stand_in(name: &str) -> ActionIconSpec {
-    ActionIconSpec::emoji_of(name).unwrap_or(ActionIconSpec::Glyph(glyph::FLOW_ARROW))
+/// first emoji, or without one a star for a `favorite` and the icon of any
+/// macro for the others.
+fn stand_in(name: &str, favorite: bool) -> ActionIconSpec {
+    let plain = if favorite {
+        glyph::STAR
+    } else {
+        glyph::FLOW_ARROW
+    };
+    ActionIconSpec::emoji_of(name).unwrap_or(ActionIconSpec::Glyph(plain))
 }
 
 /// Commit `op`, which makes a macro, and find the macro it made.
@@ -192,7 +198,7 @@ impl Listed {
         MacroListRow::Macro {
             id: self.id,
             name: self.name.clone(),
-            stand_in: stand_in(&self.name),
+            stand_in: stand_in(&self.name, self.favorite),
             favorite: self.favorite,
             hotkey: self.hotkey,
             problem: None,
@@ -514,7 +520,7 @@ impl MacroList {
             for (name, error) in broken {
                 let index = rows.len();
                 rows.push(MacroListRow::Broken {
-                    stand_in: stand_in(&name),
+                    stand_in: stand_in(&name, false),
                     name,
                     problem: ProblemMark::error(Path::root().child(Segment::Index(index)), &error),
                     depth: 1,

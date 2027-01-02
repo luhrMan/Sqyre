@@ -182,8 +182,9 @@ fn favorites_lead_the_list() {
 
 /// The left bar has the favorites' icons, which select them, then one for
 /// each outermost group, marked where something is wrong, over the middle's
-/// views in a column. A macro has its name's first emoji, or the icon of any
-/// macro (`layout.md`).
+/// views in a column, with a line under the magnifier and the favorites. A
+/// macro has its name's first emoji, or the icon of any macro, or as a
+/// favorite a star (`layout.md`).
 #[test]
 fn the_left_bar_has_the_favorites_then_the_groups() {
     let (mut app, _dir) = fixture_app();
@@ -207,7 +208,28 @@ fn the_left_bar_has_the_favorites_then_the_groups() {
     }
     let potions = macro_named(&app, "farm potions");
     let favorite = Intent::Run(Path::macro_(potions), Command::ToggleFavorite);
-    app.apply(vec![favorite]);
+    let eggs = Path::macro_(macro_named(&app, "Morning 🐔 eggs"));
+    app.apply(vec![favorite, Intent::Run(eggs, Command::ToggleFavorite)]);
+    let favorites = macros_view(&mut app).list.macros.iter();
+    let favorites: Vec<_> = favorites
+        .filter_map(|row| match row {
+            MacroListRow::Macro {
+                stand_in,
+                favorite: true,
+                depth: 1,
+                ..
+            } => Some(stand_in.clone()),
+            MacroListRow::Macro { .. }
+            | MacroListRow::Group { .. }
+            | MacroListRow::Broken { .. } => None,
+        })
+        .take(2)
+        .collect();
+    assert_eq!(
+        favorites,
+        [ActionIconSpec::Glyph(glyph::STAR), emoji("🐔")],
+        "an emoji stays"
+    );
     let wheat = Path::macro_(macro_named(&app, "Wheat"));
     app.core.report.error(wheat.clone(), "too dry");
     app.apply(vec![Intent::Select(wheat)]);
@@ -217,6 +239,7 @@ fn the_left_bar_has_the_favorites_then_the_groups() {
     let column = [
         "All macros",
         "farm potions",
+        "Morning 🐔 eggs",
         "Crops (4)",
         "Untagged (1)",
         "Macro tree",
@@ -224,6 +247,10 @@ fn the_left_bar_has_the_favorites_then_the_groups() {
     ];
     let rects = column.map(|label| harness.label_rect(label).expect(label));
     assert!(rects.is_sorted_by(|a, b| a[3] <= b[1]), "{rects:?}");
+    let lines = harness.lines_along(rects[0]);
+    let parted = |pair: &[[f32; 4]]| lines.iter().any(|y| (pair[0][3]..pair[1][1]).contains(y));
+    let parted: Vec<bool> = rects[..5].windows(2).map(parted).collect();
+    assert_eq!(parted, [true, false, true, false], "{lines:?} in {rects:?}");
     for rect in rects {
         let off = (rect[0] + rect[2] - rects[0][0] - rects[0][2]) / 2.0;
         assert!(rect[0] >= 3.0 && rect[2] <= 29.0, "{rect:?}");
@@ -233,7 +260,7 @@ fn the_left_bar_has_the_favorites_then_the_groups() {
     // The status line says it too.
     let mut marks = harness.rects_containing("too dry");
     marks.retain(|mark| mark[2] < 60.0);
-    let ([mark], row) = (&marks[..], rects[2]) else {
+    let ([mark], row) = (&marks[..], rects[3]) else {
         panic!("one mark: {marks:?}");
     };
     assert!(

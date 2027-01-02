@@ -1005,8 +1005,8 @@ pub(crate) fn menu_pick<P: Copy>(
                 ..
             } = item;
             let response = if *on {
-                let color = kind.color(ui, theme);
-                super::toggle_response(ui, super::RowIcon::Spec(icon.clone()), label, color, true)
+                let icon = super::RowIcon::Spec(icon.clone());
+                super::switch_response(ui, icon, label, theme, true, None)
             } else {
                 super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip)
             };
