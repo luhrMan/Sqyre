@@ -94,7 +94,7 @@ fn edge_mark(
     intents: &mut Vec<Intent>,
 ) {
     let size = egui::Vec2::splat(Size::IconMark.points());
-    let corner = egui::pos2(ui.clip_rect().right(), row.bottom());
+    let corner = egui::pos2(crate::layout::corner_limit(ui), row.bottom());
     let at = egui::Rect::from_min_size(corner - size, size);
     let id = ui.make_persistent_id("edge-mark");
     let response = ui.interact(at, id, egui::Sense::click());

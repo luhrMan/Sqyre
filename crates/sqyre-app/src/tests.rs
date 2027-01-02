@@ -350,7 +350,7 @@ fn the_form_slides_over_the_middle_beside_the_bar() {
         harness.run_steps(4);
         assert!(!open(&harness));
         let bar = harness.label_rect("Variables").expect("a view's icon");
-        assert!(bar[2] <= 20.0, "one icon wide: {bar:?}");
+        assert!(bar[2] <= 29.0, "one icon wide: {bar:?}");
 
         harness.click_label("Variables");
         harness.run_steps(4);

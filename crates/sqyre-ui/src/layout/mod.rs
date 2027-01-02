@@ -224,10 +224,25 @@ const BAR_SHARE: f32 = 0.015;
 /// the bar's sides, in points.
 const BAR_MARGIN: f32 = 2.0;
 
+/// How far right in `ui` what stands over a button's corner may reach: in the
+/// left bar no nearer to its line than a highlight does.
+pub(crate) fn corner_limit(ui: &egui::Ui) -> f32 {
+    let kept = if in_bar(ui) {
+        bar_line(ui) + BAR_MARGIN
+    } else {
+        0.0
+    };
+    ui.clip_rect().right() - kept
+}
+
+/// The width of the line between the left bar and the middle.
+fn bar_line(ui: &egui::Ui) -> f32 {
+    ui.visuals().widgets.noninteractive.bg_stroke.width.round()
+}
+
 /// Show `contents` in the left bar, beside the middle (`layout.md`): always
-/// there, and always one icon in its [`BAR_MARGIN`]s or [`BAR_SHARE`] wide.
-/// What room is left goes to its rows' padding, as anywhere at the most, then
-/// to the margins.
+/// there, and always one icon in its highlight and [`BAR_MARGIN`]s or
+/// [`BAR_SHARE`] wide. What room is left goes to the margins.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
@@ -236,14 +251,14 @@ pub(crate) fn show_bar(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) 
     let icon = sqyre_theme::Size::Icon.points();
     // The line at its edge is part of its width, and the window's own line is
     // drawn over its other side.
-    let line = ui.visuals().widgets.noninteractive.bg_stroke.width.round();
+    let line = bar_line(ui);
     let window_line = ui.visuals().window_stroke.width.round();
-    let taken = icon + line + window_line;
+    let highlight = icon + ui.spacing().button_padding.x * 2.0;
+    let taken = highlight + line + window_line;
     let width = (ui.max_rect().width() * BAR_SHARE).max(taken + BAR_MARGIN * 2.0);
     let side = (width - taken) / 2.0;
-    let padding = ui.spacing().button_padding.x.min(side - BAR_MARGIN);
     let mut frame = panel_frame(ui);
-    let margin = frame.inner_margin.leftf().min(side - padding);
+    let margin = frame.inner_margin.leftf().min(side);
     let margin = margin.max(BAR_MARGIN);
     frame.inner_margin.left = (margin + window_line) as i8;
     frame.inner_margin.right = margin as i8;
@@ -255,7 +270,6 @@ pub(crate) fn show_bar(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) 
         .show(ui, |ui| {
             // Nothing stands side by side.
             ui.spacing_mut().item_spacing.x = 0.0;
-            ui.spacing_mut().button_padding.x = padding;
             side_contents(ui, id, egui::UiStackInfo::default().with_tag(BAR), contents);
         });
 }
@@ -1619,11 +1633,11 @@ mod tests {
         assert_eq!(orange[0].1, to_egui_color(theme.palette().warning));
     }
 
-    /// The left bar is 1.5 percent of the window, or an icon's width and its
-    /// margins where that is more, and dragging its edge changes nothing (`layout.md`).
+    /// The left bar is 1.5 percent of the window, or a highlighted icon's width
+    /// and its margins where that is more, and dragging its edge changes nothing (`layout.md`).
     #[test]
     fn the_left_bar_keeps_its_width() {
-        for (window, width) in [(4000.0, 60.0), (2000.0, 30.0), (800.0, 24.0)] {
+        for (window, width) in [(4000.0, 60.0), (3000.0, 45.0), (800.0, 40.0)] {
             let ctx = egui::Context::default();
             for frames in [vec![vec![]; 3], drag(width, 300.0)] {
                 let [left, ..] = panel_widths(&ctx, window, 0.0, false, frames);
@@ -1638,10 +1652,10 @@ mod tests {
     fn the_right_panel_keeps_to_its_share_of_the_window() {
         let ctx = egui::Context::default();
         let widths = |frames| panel_widths(&ctx, 2000.0, 0.0, true, frames).map(f32::round);
-        let middle = 2000.0 - 30.0 - strip_width(2000.0);
-        assert_eq!(widths(vec![vec![]; 3]), [30.0, middle, 300.0]);
-        assert_eq!(widths(drag(1700.0, 10.0)), [30.0, middle, 800.0]);
-        assert_eq!(widths(drag(1200.0, 1950.0)), [30.0, middle, 100.0]);
+        let middle = 2000.0 - 40.0 - strip_width(2000.0);
+        assert_eq!(widths(vec![vec![]; 3]), [40.0, middle, 300.0]);
+        assert_eq!(widths(drag(1700.0, 10.0)), [40.0, middle, 800.0]);
+        assert_eq!(widths(drag(1200.0, 1950.0)), [40.0, middle, 100.0]);
     }
 
     /// What a side panel holds never sets its width (`layout.md`).

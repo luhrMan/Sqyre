@@ -226,7 +226,7 @@ fn the_left_bar_has_the_favorites_then_the_groups() {
     assert!(rects.is_sorted_by(|a, b| a[3] <= b[1]), "{rects:?}");
     for rect in rects {
         let off = (rect[0] + rect[2] - rects[0][0] - rects[0][2]) / 2.0;
-        assert!(rect[0] >= 3.0 && rect[2] <= 21.0, "{rect:?}");
+        assert!(rect[0] >= 3.0 && rect[2] <= 29.0, "{rect:?}");
         assert!(off.abs() < 1.0, "{rect:?}");
     }
     assert!(!harness.has_label("Loose") && !harness.has_label("Deep (4)"));
@@ -237,7 +237,7 @@ fn the_left_bar_has_the_favorites_then_the_groups() {
         panic!("one mark: {marks:?}");
     };
     assert!(
-        mark[1] >= row[1] && mark[3] <= row[3],
+        mark[1] >= row[1] && mark[2] <= row[2] && mark[3] <= row[3],
         "{mark:?} at {row:?}"
     );
 
@@ -279,7 +279,7 @@ fn a_groups_icon_opens_its_macros() {
     let [block, ..] = harness.group_blocks()[..] else {
         panic!("the group's block");
     };
-    assert!(block[0] < 30.0, "against the bar: {block:?}");
+    assert!(block[0] < 40.0, "against the bar: {block:?}");
     assert!(harness.has_label("Wheat") && harness.has_label("Barley"));
     assert!(!harness.has_label("Ore"), "its own macros alone");
     harness.click_at(farm);

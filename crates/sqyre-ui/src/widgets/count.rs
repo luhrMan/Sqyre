@@ -46,7 +46,7 @@ impl CountBubble {
     /// name: what it stands on says the count.
     pub(crate) fn over_button(self, ui: &egui::Ui, button: egui::Rect) {
         // Inside a panel with no room beside the button.
-        let right = (button.right() + Self::overhang(ui)).min(ui.clip_rect().right());
+        let right = (button.right() + Self::overhang(ui)).min(crate::layout::corner_limit(ui));
         let corner = egui::pos2(right - self.size.x, button.top());
         self.paint(ui, corner);
     }
