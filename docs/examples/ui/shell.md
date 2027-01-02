@@ -8,8 +8,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 ### Panels
 
-- A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
-- The left panel stands beside the middle and shrinks to its icons; the right panel slides over the middle, opens from its strip at the window's edge, and closes by a double click on its edge or a click or tap on the dimmed middle beside it ([layout.md](layout.md)). At first the left one is open and the right one closed. The left one is resizable, and on a window wider than it is tall the right one too. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
+- A page is three egui panels: the left bar holds the icons of what the page lists, which opens beside it, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
+- The left bar stands beside the middle at one width; the right panel slides over the middle, opens from its strip at the window's edge, and closes by a double click on its edge or a click or tap on the dimmed middle beside it ([layout.md](layout.md)). At first the right one is closed. On a window wider than it is tall it is resizable. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether it is open is saved, and so are its width and the window's geometry. Which submenu is open is not.
 - The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end and has the title in the window's middle. The second has the page tabs at its left end (icon buttons in the order Macros, Data Editor, Settings), a line on every page, and on Macros then Run; at its right end, a line, Undo and Redo, in that order.
 - The title is the selected macro's name on Macros, and on the Data Editor the selected program's icon, then after a "›" the icon of an item or icon variant selected of it, or the name of any other thing selected on the active tab. Settings has none, and neither has a page with nothing selected. A program, item or icon variant in the title has its name in its tooltip. A program with no saved icon is the Programs glyph ([lists.md](lists.md)). Names too long for the room between the shield and the window's buttons are cut short, a short one leaving its room to a long one.
 - A double click on a name or icon of the title makes that name a field, all of it selected, without opening a panel or changing the tab. It is the same rename as everywhere ([entities.md](entities.md#names)): Enter renames, Esc or the field's X keeps the old name, and a name half typed is asked about before it would go. A name that cannot be renamed, or not now, stays text or an icon.
@@ -21,18 +21,18 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 ### Pages
 
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
-- **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's pinned foot ([layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
+- **Macros:** the left bar has the favorites, the groups and the macro list; the middle shows the selected macro as one of four views, switched at the left bar's pinned foot ([layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
 - However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML save, the palette), all of it shows at once: its row in the list, action tree and variables. Nothing of the macro selected before it stays.
 - The toolbar's Run runs the selected macro, and shows on the Macros page only. It is Stop while any macro runs; on the other pages the shield stops it. No other button runs a macro.
 - The action tree's bottom toolbar reads, from its left end, Add action and Record, and at its right end Delays, Hotkey and Tags. In a middle too narrow for them all, the row scrolls sideways.
 - **Macro settings:** a macro's delays, its hotkey and its tags are each a popup ([surfaces.md](surfaces.md)) from its own button on the action tree's bottom toolbar, beside Add action's popup and Record; one is open at a time. Each ends in the Save of the macro's settings, and closing one asks about what it did not save ([fields.md](fields.md#saving)).
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
-- **Data Editor:** the left panel is the program list with New program in its search row; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. The editor tabs (Programs; Items and Masks; Points, Search Areas, Mouse Paths, Atlases and Overlay Buttons, which have a place on screen; and the tools Screen Cap and Match Check) stand in the left panel's pinned foot, from its left end, with one separator between those four groups, on one row that scrolls sideways, by the mouse wheel too, when the panel is too narrow for it, and scrolls to a tab when it opens. A panel at its icons has them one under the other ([layout.md](layout.md)). On the Programs tab the middle is the program's own form, whose Save stands in the middle's foot. On every other tab a program's row shows how many entities that tab lists for it, whatever the tab's search. The Programs tab has how many programs it lists, nought included, in a small bubble over its button's top right corner, whatever its search. Each entity tab always has how much the selected program has on it, nought included, in that same bubble; with no program selected those are none. Screen Cap and Match Check have none. With the setting for empty programs off, as it is to begin with, a tab leaves out the programs that have nothing on it, except the selected one and any a search finds.
-- **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings. In Action defaults the middle is the action types and the right panel the selected type's default ([settings-preferences.md](settings-preferences.md)).
+- **Data Editor:** the left bar has every program and the program list, with New program in its search row; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. The editor tabs (Programs; Items and Masks; Points, Search Areas, Mouse Paths, Atlases and Overlay Buttons, which have a place on screen; and the tools Screen Cap and Match Check) stand in the left bar's pinned foot, one under the other ([layout.md](layout.md)), with one separator between those four groups. They scroll, by the mouse wheel too, when they do not fit, and scroll to a tab when it opens. On the Programs tab the middle is the program's own form, whose Save stands in the middle's foot. On every other tab a program's row shows how many entities that tab lists for it, whatever the tab's search. The Programs tab has how many programs it lists, nought included, in a small bubble over its button's top right corner, whatever its search. Each entity tab always has how much the selected program has on it, nought included, in that same bubble; with no program selected those are none. Screen Cap and Match Check have none. With the setting for empty programs off, as it is to begin with, a tab leaves out the programs that have nothing on it, except the selected one and any a search finds.
+- **Settings:** the left bar has the sections, and their list with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings. In Action defaults the middle is the action types and the right panel the selected type's default ([settings-preferences.md](settings-preferences.md)).
 
 ### Templates
 
-- A template is a ready-made macro to start from. The templates open as a popup from their button after New in the macro list's search row. A list with no macros offers them under its text too, and so does the command palette, which opens the list's panel if it is closed.
+- A template is a ready-made macro to start from. The templates open from their button after New in the macro list's search row, in the list's place. A list with no macros offers them under its text too, and so does the command palette, which opens the list for them.
 - The popup is a picker ([lists.md](lists.md#filter)) in sections, the easiest first: each template is its name over what it is for. The search finds it by its name, or by what stands in the words under it.
 - A pick makes a macro of the template's name, or that name with a counter while it is taken ([entities.md](entities.md#names)), and shows it in the action tree. It is the user's own from then on. A template whose macro runs others makes those too, all in one undo step, and the macro runs the ones made with it.
 - A template runs as it is made: what only the user knows, it asks for with a Prompt when it runs. Where the user has to get something ready after that, the Prompt says so, and the macro waits for F8. The one that finds an item needs an item made first, and says so where it is picked and when it runs.
@@ -81,8 +81,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::an_empty_list_offers_the_templates_and_a_pick_shows_its_macro`
 - the one where the templates are sorted Z to A → each section keeps its place and Type a Saved Message comes before Auto Clicker, which stands on a dark row, and a click on it makes it
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::templates_sort_inside_their_sections_and_the_pick_follows`
-- the one where the palette is searched for "from a template" on Settings with the left panel closed → the pick shows the Macros page, its left panel and the templates
-  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_palette_opens_the_templates_with_their_panel`
+- the one where the palette is searched for "from a template" on Settings → the pick shows the Macros page and the templates in its list's place
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_palette_opens_the_templates_in_their_submenu`
 - the one where a template is picked while a macro runs → nothing is added
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::a_template_is_not_added_while_a_macro_runs`
 - the one where Auto Clicker is run and answered with 3 clicks, then F8 pressed → it clicks three times where the pointer is
@@ -145,21 +145,21 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-persist/src/history/tests.rs::an_undo_that_can_not_be_saved_changes_nothing_and_stays`
 - the one where any run of creates, renames (a case-only one included), deletes and edits is undone → the library is as it was, every identity and live filter included  
   `Test: crates/sqyre-persist/src/history/tests.rs::undo_inverts_every_commit_and_redo_inverts_every_undo`
-- the one where a page shows → the left panel holds its lists, the middle the selected thing and the right panel its selected part, each panel-safely in any declaration order
+- the one where a page shows → the left bar holds its lists, the middle the selected thing and the right panel its selected part, each panel-safely in any declaration order
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
 - the one where Settings shows General, Action defaults, then Permissions → each time the right panel stands whole over the middle
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::the_right_panel_is_on_show_in_every_section`
-- the one where the left panel goes to its icons, then opens, and the right panel is closed → the list's details and the form go, and the saved settings reopen with the same open states
-  `Test: crates/sqyre-app/src/tests.rs::side_panels_close_and_their_open_state_is_saved`
+- the one where an action's form shows and the right panel is closed → the form goes, and the saved settings reopen with the panel closed
+  `Test: crates/sqyre-app/src/tests.rs::the_right_panel_closes_and_its_open_state_is_saved`
 - the one where the right panel is closed and a row is selected → an action, a variable, an item, General and an action default open it, while a macro, a program, a page, a tab, Sound and Permissions leave it closed
   `Test: crates/sqyre-app/src/tests.rs::selecting_a_row_opens_the_right_panel_when_it_fills_it`
-- the one where each side panel's edge is double clicked → the left panel goes to its icons and the right one to its strip, each offers to open again, and the saved settings have both closed
-  `Test: crates/sqyre-app/src/tests.rs::a_double_click_on_a_side_panels_edge_closes_it`
+- the one where the right panel's edge is double clicked → it goes to its strip, which offers to open it again, and the saved settings have it closed
+  `Test: crates/sqyre-app/src/tests.rs::a_double_click_on_the_right_panels_edge_closes_it`
 - the one where the newest problem's text is longer than the window → it is cut short between the page tabs and Undo, and Undo and Redo stay side by side at the row's right end
   `Test: crates/sqyre-app/src/tests.rs::the_page_tabs_and_history_stand_at_the_command_rows_ends`
 - the one where a page shows → the page tabs stand at the command row's left end
   `Test: crates/sqyre-app/src/tests.rs::the_page_tabs_and_history_stand_at_the_command_rows_ends`
-- the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
+- the one where the Macros page's views are switched at the left bar's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
   `Test: crates/sqyre-app/src/tests.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_applies_the_edited_document`
@@ -167,14 +167,14 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
 - the one where the Data Editor opens → the program list with New program in its search row is left, the selected program's entities are in the middle, each over the nine editor tabs, and the selected entity's form is right
   `Test: crates/sqyre-app/src/data/lists/tests.rs::data_editor_new_program_and_tabs_render`
-- the one where the Data Editor shows a program on the Programs tab and Items is clicked at the list's foot, then the list goes to its icons and Masks is clicked → the nine editor tabs stand in one row at the list's foot alone, with Save program in the middle's, then one under the other, and each click opens its tab and leaves the list as wide as it is
-  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_editor_tabs_stand_in_the_lists_foot`
+- the one where the Data Editor shows a program on the Programs tab and Masks is clicked in the left bar → the nine editor tabs stand one under the other at the bar's foot alone, with Save program in the middle's, and the click opens its tab
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_editor_tabs_stand_in_the_bars_foot`
 - the one where Game, holding three items, is selected beside General, then the items are searched for one, then a fourth is added → Programs shows 2, Items shows 3, still 3, then 4, the other entity tabs 0, and Screen Cap and Match Check have none, on the Programs tab too
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_editor_tabs_count_what_the_selected_program_has`
-- the one where the ten editor tabs stand in their row → one separator stands between Programs and Items, one between Masks and Points and one between Overlay Buttons and Screen Cap, none between any other two
+- the one where the ten editor tabs stand in the left bar → one separator stands between Programs and Items, one between Masks and Points and one between Overlay Buttons and Screen Cap, none between any other two
   `Test: crates/sqyre-app/src/data/lists/tests.rs::separators_part_the_editor_tabs_by_group`
-- the one where the middle is too narrow for the nine editor tabs and the mouse wheel is turned over them → they stay on one row, and Match Check scrolls into view and can be clicked
-  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_editor_tabs_scroll_sideways_on_one_row`
+- the one where the window is too low for the nine editor tabs and the mouse wheel is turned over them → Match Check scrolls into view and can be clicked
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_editor_tabs_scroll_in_a_low_bar`
 - the one where Match Check is opened from elsewhere while it is scrolled out of view, then the mouse wheel turns the tabs back → the tabs scroll to Match Check once, then stay where the wheel put them
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_open_editor_tab_scrolls_into_view_once`
 - the one where Game has items Bag and Rope and no mask, and a third is added while the items are searched for "bag" → its row reads Game on Programs, Game (2) then Game (3) on Items, and Game (0) on Masks
@@ -235,7 +235,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
 - the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and nothing changes, as the asking form is gone ([fields.md](fields.md#saving))
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::capture_polling_keeps_running_on_another_page`
-- the one where the AI Macro Builder tab at the left panel's foot is clicked → the middle shows the AI Macro Builder view
+- the one where the AI Macro Builder tab at the left bar's foot is clicked → the middle shows the AI Macro Builder view
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_tab_click_shows_the_ai_view`
 - the one where the Variables view's Built-ins list is read → each row reads "name — description"
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::builtin_rows_read_name_dash_description`

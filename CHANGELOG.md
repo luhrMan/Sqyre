@@ -7,8 +7,8 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Window and layout
 
 - Everything themed takes your accent colour and changes with it at once, now also the shield, the window and tray icons, the Quick Access Hub, overlay buttons and the boxes drawn on the desktop. In Settings each can have a colour of its own instead.
-- The left panel stands beside the page and shrinks to its icons, with the same rows, problem marks and view buttons at any width, down to 1.5 percent of the window. There a macro shows the first emoji of its name. Drag its edge, or click its empty space to switch between the icons and its last width. Rest the pointer on the icons to pop the whole panel out over the page until the pointer leaves; the setting Open panels on hover turns that off.
-- The Data Editor's tabs are at the bottom of the left panel, as the Macros page's views are, one under the other when the panel is narrow.
+- The left panel is now a narrow bar of icons that stays at the window's edge: your favorite macros and tag groups, your programs, or the Settings sections. Click an icon to pick it, or to open a group's macros beside it. The magnifier on top, or `/`, opens the whole list by name with its search.
+- The Data Editor's tabs are at the bottom of the left bar, as the Macros page's views are.
 - The closed right panel keeps a thin strip at the window's edge, with a picture of what its form edits, and a mark at the top if anything in it has a problem. Rest the pointer on the strip for half a second, or leave the window by that side, to slide the panel out; a click in it keeps it open. Pointing beside the open panel still marks a place on the desktop; a click there closes the panel. Turn off Settings → Appearance → Open panels on hover to open it with a click instead. The toolbar no longer has buttons for the side panels.
 - The right panel can be dragged as narrow as a twentieth of the window.
 - How many things a tab, a list row, a group or a section holds shows in the same small bubble everywhere, over its top right corner.
@@ -72,7 +72,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Android
 
-- Swipe right anywhere on the page to bring the left panel out, and left for the right panel. It follows your finger, and a swipe the other way puts it back.
+- Swipe left anywhere on the page to bring the right panel out. It follows your finger, and a swipe the other way puts it back.
 - Failures in calls from the Android shell are written to the diagnostic log file.
 - Sqyre has an icon in the status bar while its accessibility service is on. Tap its notification to open Sqyre, or press Quit there.
 - A Stop button is on the screen while a macro runs, with Continue beside it when the macro waits for you. Only your finger presses them, never the macro. Drag them where you like, or turn them off in Settings, Overlay. They replace the buttons on the screen recording notification.

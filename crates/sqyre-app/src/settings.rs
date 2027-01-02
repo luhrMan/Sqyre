@@ -10,7 +10,7 @@ mod tests;
 use sqyre_domain::{Action, OwnSort};
 use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Color, Palette, Parts, Theme};
-use sqyre_ui::{FrameCx, PanelOpening, Path, Segment, SidePanel, ZoomPress};
+use sqyre_ui::{FrameCx, PanelOpening, Path, Segment, ZoomPress};
 
 use crate::core::{Core, Platform, SettingsStore};
 use crate::forms::ACTION_FORM;
@@ -157,7 +157,7 @@ impl SettingsPage {
                     .any(|spec| spec.key == key && spec.advanced)
             });
         if advanced || self.fills_right_panel() {
-            open_panel(core, SidePanel::Right);
+            open_right_panel(core);
         }
     }
 
@@ -347,25 +347,16 @@ pub(crate) fn zoom(ui: &mut UiSettings, press: ZoomPress) {
     *scale = sqyre_persist::settings::bounds::UI_SCALE.clamp(to / 10.0);
 }
 
-/// The saved open flag of the panel at `side`.
-pub(crate) fn panel_open(ui: &mut UiSettings, side: SidePanel) -> &mut bool {
-    match side {
-        SidePanel::Left => &mut ui.left_panel_open,
-        SidePanel::Right => &mut ui.right_panel_open,
-    }
+/// Open or close the right panel.
+pub(crate) fn toggle_right_panel(core: &mut Core) {
+    core.settings.value.ui.right_panel_open ^= true;
+    show_right_panel(&mut core.cx, &core.settings.value.ui);
 }
 
-/// Open or close a side panel.
-pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
-    let open = panel_open(&mut core.settings.value.ui, side);
-    *open = !*open;
-    show_panels(&mut core.cx, &core.settings.value.ui);
-}
-
-/// Open a side panel, if it is closed.
-pub(crate) fn open_panel(core: &mut Core, side: SidePanel) {
-    if !*panel_open(&mut core.settings.value.ui, side) {
-        toggle_panel(core, side);
+/// Open the right panel, if it is closed.
+pub(crate) fn open_right_panel(core: &mut Core) {
+    if !core.settings.value.ui.right_panel_open {
+        toggle_right_panel(core);
     }
 }
 
@@ -407,15 +398,15 @@ pub(crate) fn section_holding(path: &Path) -> Option<SettingsSection> {
     })
 }
 
-/// Tell the walk which side panels the settings have open, and what
-/// opens a closed one.
-pub(crate) fn show_panels(cx: &mut FrameCx, ui: &UiSettings) {
+/// Tell the walk whether the settings have the right panel open, and what
+/// opens it while it is closed.
+pub(crate) fn show_right_panel(cx: &mut FrameCx, ui: &UiSettings) {
     let opening = if ui.open_panels_on_hover {
         PanelOpening::Hover
     } else {
         PanelOpening::Click
     };
-    cx.set_panels(ui.left_panel_open, ui.right_panel_open, opening);
+    cx.set_right_panel(ui.right_panel_open, opening);
 }
 
 /// Give the forms what new actions and overlay buttons start with, but

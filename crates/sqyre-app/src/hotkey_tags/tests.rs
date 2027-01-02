@@ -71,6 +71,7 @@ fn a_groups_hotkey_switch_arms_it_alone_and_is_saved() {
     let (app, dir) = tagged_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Wheat (1)");
     harness.run_steps(2);
     assert_eq!(armed(harness.state()), ["Bake"]);

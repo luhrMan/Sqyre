@@ -43,10 +43,10 @@ pub use repaint::Repaint;
 pub use shell::run_android;
 pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
-    App, ClipboardPress, Frame, FrameCx, IconView, KeyPresses, LibraryCx, Making, PaletteOutcome,
-    PaletteRowView, PanelOpening, RefOption, RefOptions, RowOutcome, RowPicture,
-    RunningProgramOutcome, ShowCx, SidePanel, SideView, StripPicture, TargetTint, View,
-    WindowPickerRow, WindowPickerView, ZoomPress,
+    toggle_right_panel, App, BarIcon, ClipboardPress, Frame, FrameCx, IconView, KeyPresses,
+    LibraryCx, Making, PaletteOutcome, PaletteRowView, PanelOpening, RefOption, RefOptions,
+    RowOutcome, RowPicture, RunningProgramOutcome, ShowCx, SideView, StripPicture, Submenu,
+    TargetTint, View, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use walk::{FieldNames, FormPart, PICKS_OVER_OTHER_APPS};
 pub use widgets::action_types::ActionTypeRow;
@@ -81,5 +81,5 @@ pub use sqyre_fields_derive::View;
 pub mod __private {
     pub use crate::intent::Room;
     pub use crate::path::Segment;
-    pub use crate::view::{ShowCx, SidePanel, View};
+    pub use crate::view::{ShowCx, View};
 }

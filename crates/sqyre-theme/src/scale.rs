@@ -74,8 +74,6 @@ pub enum Size {
     EditorMin,
     /// How wide a colour scale's bar is.
     LegendWidth,
-    /// The width the panel that holds the lists starts at.
-    ListPanel,
     /// The width the panel that holds the forms starts at: a field's name
     /// and its editor stand side by side in it.
     FormPanel,
@@ -95,7 +93,6 @@ impl Size {
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,
             Self::LegendWidth => 120.0,
-            Self::ListPanel => 200.0,
             Self::FormPanel => 300.0,
         }
     }
@@ -235,8 +232,7 @@ const _: () = assert!(Size::TipCell.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::GridCell.points());
 const _: () = assert!(Size::GridCell.points() < Size::EditorMin.points());
 const _: () = assert!(Size::EditorMin.points() < Size::LegendWidth.points());
-const _: () = assert!(Size::LegendWidth.points() < Size::ListPanel.points());
-const _: () = assert!(Size::ListPanel.points() < Size::FormPanel.points());
+const _: () = assert!(Size::LegendWidth.points() < Size::FormPanel.points());
 const _: () = assert!(Marker::PointRing.points() < Marker::PointArm.points());
 const _: () = assert!(Marker::Handle.points() / 2.0 < Marker::HandleReach.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());

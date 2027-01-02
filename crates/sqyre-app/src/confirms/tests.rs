@@ -498,9 +498,10 @@ fn yaml_save_onto_a_taken_name_asks_before_landing() {
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Farm");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     {
@@ -604,6 +605,7 @@ fn a_name_typed_in_other_capitals_is_saved_with_them() {
     let variant = DataTarget::Variant(game, bag, gold);
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    crate::test_support::show_list(&mut harness);
     let enter = |harness: &mut sqyre_ui::test::Harness<crate::SqyreApp>, field, name| {
         harness.run_steps(1);
         harness.type_into_text_box(field, name);

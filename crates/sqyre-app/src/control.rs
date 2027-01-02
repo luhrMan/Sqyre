@@ -2,7 +2,7 @@
 //! control depends on which others are looked for first.
 
 use sqyre_persist::{Replace, RestoreMode};
-use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
+use sqyre_ui::{Path, Segment, ZoomPress};
 
 use crate::backups::BackupPress;
 use crate::macros::RowChange;
@@ -30,7 +30,7 @@ pub(crate) enum Control {
     Update(UpdatePress),
     Part(PartPress),
     Zoom(ZoomPress),
-    Panel(SidePanel),
+    RightPanel,
     /// A change from a tree row's menu.
     Row(RowChange),
     /// Where the paste that was just asked for goes.
@@ -114,8 +114,7 @@ impl Control {
             "replace-overwrite" => Self::Replace(Replace::Overwrite),
             "replace-clear" => Self::Replace(Replace::Clear),
             "intro-done" => Self::FinishIntro,
-            "left-panel-toggle" => Self::Panel(SidePanel::Left),
-            "right-panel-toggle" => Self::Panel(SidePanel::Right),
+            "right-panel-toggle" => Self::RightPanel,
             "paste-here" => Self::PasteHere,
             "key-record-save" => Self::SaveKeys,
             "key-record-cancel" => Self::CancelKeys,

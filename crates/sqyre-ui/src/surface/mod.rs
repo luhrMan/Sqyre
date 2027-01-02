@@ -42,6 +42,9 @@ pub(crate) struct Surface<'a> {
     /// Popup state by id keeps it open across frames until a pick
     /// or an outside press closes it.
     context: Option<(egui::PopupAnchor, bool)>,
+    /// A popup at the right of its anchor, this far from it, which scrolls
+    /// what it holds itself. Any other hangs below.
+    beside: Option<f32>,
 }
 
 impl<'a> Surface<'a> {
@@ -55,6 +58,7 @@ impl<'a> Surface<'a> {
             anchor: Some(anchor),
             open: None,
             context: None,
+            beside: None,
         }
     }
 
@@ -69,6 +73,7 @@ impl<'a> Surface<'a> {
             anchor: Some(anchor),
             open: None,
             context: None,
+            beside: None,
         }
     }
 
@@ -84,6 +89,21 @@ impl<'a> Surface<'a> {
             anchor: Some(anchor),
             open: Some(open),
             context: None,
+            beside: None,
+        }
+    }
+
+    /// A [`Self::form`] that stands beside its `anchor`, an icon of the left
+    /// bar, `gap` from it, and holds a list that scrolls itself.
+    pub(crate) fn submenu(
+        id: egui::Id,
+        anchor: &'a egui::Response,
+        gap: f32,
+        open: &'a mut bool,
+    ) -> Self {
+        Self {
+            beside: Some(gap),
+            ..Self::form(id, anchor, open)
         }
     }
 
@@ -99,6 +119,7 @@ impl<'a> Surface<'a> {
             anchor: None,
             open: None,
             context: Some((anchor, open_now)),
+            beside: None,
         }
     }
 
@@ -114,6 +135,7 @@ impl<'a> Surface<'a> {
             anchor: None,
             open: None,
             context: None,
+            beside: None,
         }
     }
 
@@ -134,6 +156,7 @@ impl<'a> Surface<'a> {
             anchor: None,
             open: None,
             context: None,
+            beside: None,
         }
     }
 
@@ -147,6 +170,7 @@ impl<'a> Surface<'a> {
             anchor: None,
             open: Some(open),
             context: None,
+            beside: None,
         }
     }
 
@@ -230,15 +254,35 @@ impl<'a> Surface<'a> {
                     let covered =
                         popup_open(ui.ctx()) || ui.memory(|m| m.top_modal_layer().is_some());
                     let mut stays = *open;
-                    let popup = place(egui::Popup::from_response(anchor).id(id), 0.0)
+                    let beside = self.beside;
+                    let popup = egui::Popup::from_response(anchor).id(id);
+                    let popup = match beside {
+                        Some(gap) => {
+                            // Against the bar, which is nearer the window's
+                            // edge than the other surfaces may stand.
+                            let area = area(ui.ctx()).with_min_x(anchor.rect.right() + gap);
+                            place_from(egui::RectAlign::RIGHT_START, popup, gap, area)
+                        }
+                        None => place(popup, 0.0),
+                    };
+                    let popup = popup
                         .open_bool(&mut stays)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
                     let shown = show_placed(popup, |ui| {
-                        keep_within(ui, cap);
-                        scroll_to_fit(ui, contents);
+                        let Some(gap) = beside else {
+                            keep_within(ui, cap);
+                            return scroll_to_fit(ui, contents);
+                        };
+                        let right = area(ui.ctx()).right() - popup_padding(ui).x;
+                        keep_within(ui, cap.min(right - anchor.rect.right() - gap));
+                        contents(ui);
                     });
                     if !covered {
                         *open = stays;
+                    }
+                    if shown {
+                        // Esc closed it, and does nothing more.
+                        ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape));
                     }
                     return shown;
                 }
@@ -374,25 +418,36 @@ pub(crate) fn height_beside(ui: &egui::Ui, anchor: egui::Rect) -> f32 {
     room - popup_padding(ui).y
 }
 
-/// The places beside its anchor a popup is tried at, egui's own.
-fn sides() -> impl Iterator<Item = egui::RectAlign> {
-    let first = egui::RectAlign::BOTTOM_START;
+/// The places beside its anchor a popup is tried at, `first` and then egui's
+/// own.
+fn sides(first: egui::RectAlign) -> impl Iterator<Item = egui::RectAlign> {
     let turned = first.symmetries().into_iter();
     once(first)
         .chain(turned)
         .chain(egui::RectAlign::MENU_ALIGNS)
 }
 
-/// Stand `popup` in the surfaces' [`area`], `gap` from its anchor. egui
+/// [`place_from`] the place below its anchor.
+fn place(popup: egui::Popup<'_>, gap: f32) -> egui::Popup<'_> {
+    let area = area(popup.ctx());
+    place_from(egui::RectAlign::BOTTOM_START, popup, gap, area)
+}
+
+/// Stand `popup` in `area`, `gap` from its anchor. egui
 /// keeps a popup inside the whole window and takes no smaller area for it,
 /// so its place is worked out here from its last size, as egui does: the
-/// first side where it covers none of its anchor once it is moved inside.
-fn place(popup: egui::Popup<'_>, gap: f32) -> egui::Popup<'_> {
+/// side, from `first` on, where it covers none of its anchor once it is
+/// moved inside.
+fn place_from(
+    first: egui::RectAlign,
+    popup: egui::Popup<'_>,
+    gap: f32,
+    area: egui::Rect,
+) -> egui::Popup<'_> {
     let (Some(anchor), Some(size)) = (popup.get_anchor_rect(), popup.get_expected_size()) else {
         // Not shown before: egui sizes it unseen first.
         return popup;
     };
-    let area = area(popup.ctx());
     let last = (area.max - size).max(area.min);
     let inside = |side: egui::RectAlign| {
         let rect = side.align_rect(&anchor, size, gap);
@@ -401,9 +456,9 @@ fn place(popup: egui::Popup<'_>, gap: f32) -> egui::Popup<'_> {
     // Touching the anchor's edge covers none of it.
     let touch = Line::Hairline.width() / 2.0;
     let clear = |rect: &egui::Rect| !rect.shrink(touch).intersects(anchor);
-    let mut places = sides().map(inside);
+    let mut places = sides(first).map(inside);
     let rect = places.find(clear);
-    let at = rect.unwrap_or_else(|| inside(egui::RectAlign::BOTTOM_START));
+    let at = rect.unwrap_or_else(|| inside(first));
     popup
         .at_position(at.min)
         .align(egui::RectAlign::BOTTOM_START)
@@ -441,7 +496,13 @@ fn place_tooltip<'a>(
     tooltip.popup = match (before, popup.get_expected_size()) {
         (Some(before), Some(size)) => {
             let (area, before) = (area(ctx), before.rect());
-            let side = egui::RectAlign::find_best_align(sides(), area, before, gap, size);
+            let side = egui::RectAlign::find_best_align(
+                sides(egui::RectAlign::BOTTOM_START),
+                area,
+                before,
+                gap,
+                size,
+            );
             popup
                 .align(side.unwrap_or_default())
                 .align_alternatives(&[])
@@ -476,8 +537,10 @@ pub(crate) fn scroll_to_fit(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::
 )]
 pub(crate) fn scroll_within(ui: &mut egui::Ui, height: f32, contents: impl FnOnce(&mut egui::Ui)) {
     let least = ui.spacing().interact_size.y;
+    // It scrolls through the padding under it, which is no part of `height`.
+    let under = f32::from(crate::layout::padding_below_at_container_bottom(ui));
     let area = egui::ScrollArea::vertical()
-        .max_height(height.max(least))
+        .max_height(height.max(least) + under)
         .min_scrolled_height(least);
     crate::widgets::list::scroll_at_edge(ui, area, |ui, area| {
         area.show(ui, |ui| {

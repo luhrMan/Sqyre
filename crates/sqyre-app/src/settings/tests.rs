@@ -148,7 +148,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
     for label in ["General", "Appearance", "Overlay", "Sound", "Data"] {
         assert!(harness.has_label(label), "section {label} in nav");
     }
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     assert!(
         !harness.rects_containing("Release held inputs").is_empty(),
         "basic field in the centre"
@@ -249,11 +249,12 @@ fn settings_search_and_reload() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search settings", "backup");
     harness.run_steps(2);
     assert!(harness.has_label("Data"), "backup finds Data");
     assert!(!harness.has_label("Appearance"), "others filtered out");
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Data");
     harness.run_steps(2);
     assert_eq!(
@@ -295,6 +296,7 @@ fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search settings", "advanced");
     harness.run_steps(2);
     let state = harness.state();
@@ -343,7 +345,7 @@ fn settings_search_hides_the_settings_it_does_not_find() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     let labelled = |section: SettingsSection, key: &str| {
         let mut specs = section.specs().iter();
         specs.find(|spec| spec.key == key).expect(key).label
@@ -374,10 +376,10 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         ("changelog", Data, &[running], &["Back up now"]),
     ];
     for (query, section, shown, hidden) in cases {
-        crate::test_support::show_left(&mut harness);
+        crate::test_support::show_list(&mut harness);
         harness.type_into_label("Search settings", query);
         harness.run_steps(2);
-        crate::test_support::show_left(&mut harness);
+        crate::test_support::show_list(&mut harness);
         harness.click_label(section.label());
         harness.run_steps(2);
         for label in shown {
@@ -386,7 +388,7 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         for label in hidden {
             assert!(harness.label_rects(label).is_empty(), "{query}: {label}");
         }
-        crate::test_support::show_left(&mut harness);
+        crate::test_support::show_list(&mut harness);
         harness.click_label("Clear search");
         harness.run_steps(2);
     }
@@ -401,6 +403,7 @@ fn settings_search_leaves_the_right_panel_closed_on_an_advanced_match() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.state_mut().core.settings.value.ui.right_panel_open = false;
     harness.type_into_label("Search settings", "diagnostic");
     harness.run_steps(2);
@@ -434,7 +437,7 @@ fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search settings", "advanced");
     harness.run_steps(2);
     let shown = harness.state().settings.sections.clone();
@@ -445,7 +448,7 @@ fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
     ] {
         harness.state_mut().settings.selected = SettingsSection::Sound;
         harness.run_steps(1);
-        crate::test_support::show_left(&mut harness);
+        crate::test_support::show_list(&mut harness);
         harness.focus_label(shown[0].label());
         harness.run_steps(1);
         harness.press_test_key(key);
@@ -683,42 +686,35 @@ fn a_log_type_ticked_in_settings_shows_in_the_terminal() {
     assert!(!shows(&harness, LogType::InputFrames));
 }
 
-/// With room for icons alone the sections are their icons, which select
-/// them as their rows do (`layout.md`).
+/// The left bar has the sections' icons, which select them as their rows in
+/// the list do. The magnifier opens that list (`layout.md`).
 #[test]
-fn a_narrow_section_list_selects_by_icon() {
+fn the_sections_icons_and_their_list_select_them() {
     let (mut app, _dir) = fixture_app();
     app.apply(vec![Intent::Select(PageKind::Settings.path())]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::hide_left(&mut harness);
-    harness.audit_shot("settings-narrow");
+    harness.audit_shot("settings-bar");
     let row = harness.label_rect("Overlay").expect("Overlay");
     assert!(row[2] < 60.0, "its icon alone: {row:?}");
     harness.click_label("Overlay");
     harness.run_steps(2);
+    assert_eq!(harness.state().settings.selected, SettingsSection::Overlay);
+
+    harness.click_label("All settings");
+    harness.run_steps(4);
+    harness.audit_shot("settings-submenu");
+    assert!(harness.draws_text("Logging"), "by name");
+    harness.type_text("logging");
+    harness.run_steps(2);
+    crate::test_support::click_listed(&mut harness, "Logging");
+    harness.run_steps(4);
     let app = harness.state();
-    assert_eq!(app.settings.selected, SettingsSection::Overlay);
-    assert!(!app.core.settings.value.ui.left_panel_open);
+    assert_eq!(app.settings.selected, SettingsSection::Logging);
+    assert_eq!(app.submenu, None, "the pick closes it");
 }
 
-/// Open panels on hover, on at first, picks what opens a closed side
-/// panel from its strip: resting on it, or only a click (`layout.md`).
-#[test]
-fn a_click_on_empty_space_of_the_settings_sections_keeps_the_selection() {
-    let (mut app, _dir) = fixture_app();
-    app.apply(vec![Intent::Select(PageKind::Settings.path())]);
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
-    assert_eq!(harness.state().settings.selected, SettingsSection::General);
-    let [left, _, right, bottom] = harness.label_rect("Logging").expect("Logging");
-    harness.click_at([(left + right) / 2.0, bottom + 48.0]);
-    harness.run_steps(2);
-    assert_eq!(harness.state().settings.selected, SettingsSection::General);
-}
-
-/// Open panels on hover, on at first, picks what opens a closed side
+/// Open panels on hover, on at first, picks what opens the closed right
 /// panel from its strip: resting on it, or only a click (`layout.md`).
 #[test]
 fn open_panels_on_hover_picks_what_opens_a_closed_panel() {

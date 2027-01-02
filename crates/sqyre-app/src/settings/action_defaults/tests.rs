@@ -166,6 +166,7 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_label("Search settings", "image search");
     harness.run_steps(2);
     assert!(harness.state().settings.selected == SettingsSection::ActionDefaults);
@@ -181,7 +182,7 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     assert!(!harness.has_label("Image Search (changed)"));
 
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Clear search");
     harness.run_steps(2);
     harness.click_label("Run macro");
@@ -296,7 +297,7 @@ fn the_right_panel_is_on_show_in_every_section() {
         ("Action defaults", "Reset to blank"),
         ("Permissions", "Permissions has no advanced settings."),
     ] {
-        crate::test_support::show_left(&mut harness);
+        crate::test_support::show_list(&mut harness);
         harness.click_label(section);
         harness.run_steps(2);
         crate::test_support::show_right(&mut harness);

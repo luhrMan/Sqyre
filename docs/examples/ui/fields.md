@@ -115,7 +115,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/forms/tests.rs::closing_a_macro_settings_popup_asks_about_its_edits`
 - the one where a macro's, then an item's name is typed without Enter and the page is left → it asks about the name; Save renames, Discard shows the saved name  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_typed_name_is_asked_about`
-- the one where a macro's name is typed in its row and another macro is renamed, or the left panel is hidden → it asks about the name first; with nothing typed, clicking another macro just closes the field
+- the one where a macro's name is typed in its row and another macro is renamed, or the list is closed → it asks about the name first; with nothing typed, clicking another macro just closes the field
   `Test: crates/sqyre-app/src/macros/list/tests.rs::an_unfinished_rename_is_asked_about_before_another_macro`
 - the one where macro Barn is renamed in its row, the emoji button is clicked and Esc pressed, then a space is typed, the button clicked again, "rice sheaf" typed and Enter pressed → the field keeps the keyboard and the name both times, and then says "Barn 🌾"  
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_renamed_macro_takes_an_emoji_at_the_cursor`

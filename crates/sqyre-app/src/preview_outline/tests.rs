@@ -36,7 +36,7 @@ fn on_tab(app: SqyreApp, tab: DataTab) -> sqyre_ui::test::Harness<SqyreApp> {
     state.refresh_derived();
     state.select(&tab.path());
     harness.run_steps(2);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     harness
 }
 
@@ -202,7 +202,7 @@ fn an_atlases_members_are_outlined_together() {
     state.refresh_derived();
     state.select(&DataTab::Atlases.path());
     harness.run_steps(2);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     harness.hover_label("Grid");
     harness.run_steps(2);
     let close = only(harness.state());
@@ -240,7 +240,7 @@ fn an_overlay_button_is_outlined_when_pointed_at() {
     state.refresh_derived();
     state.select(&DataTab::OverlayButtons.path());
     harness.run_steps(2);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     assert_eq!(harness.state().previewed_places(), [], "none pointed at");
     harness.hover_label("Farm");
     harness.run_steps(2);
@@ -255,7 +255,7 @@ fn an_overlay_button_is_outlined_when_pointed_at() {
     assert_eq!(harness.state().previewed_places(), [], "it is drawn itself");
 }
 
-/// A list row beside the open form is outlined, and beside the left panel too.
+/// A list row beside the open form is outlined.
 #[test]
 fn a_list_row_beside_the_open_form_is_outlined() {
     let (app, _dir, _, _) = app_with_macro();
@@ -269,14 +269,4 @@ fn a_list_row_beside_the_open_form_is_outlined() {
     harness.run_steps(2);
     let pointed = only(harness.state());
     assert_ne!(pointed, edited, "the row beside the form");
-
-    crate::test_support::show_left(&mut harness);
-    harness.run_steps(2);
-    harness.hover_label("Monitor 1");
-    harness.run_steps(2);
-    assert_eq!(
-        harness.state().previewed_places(),
-        [pointed],
-        "the left panel moves the row, and covers none of it"
-    );
 }

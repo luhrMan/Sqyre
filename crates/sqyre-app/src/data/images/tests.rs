@@ -98,7 +98,7 @@ fn a_saved_image_shows_in_the_tooltip_of_its_row_and_option() {
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     harness.hover_label("Bare");
     harness.run();
     assert!(harness.has_label("100×100 px"), "its place, with no image");
@@ -123,7 +123,7 @@ fn points_and_atlas_members_show_their_place_in_a_tooltip() {
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     harness.hover_label("Close");
     harness.run();
     assert!(harness.has_label("0, 0"), "the point's row");

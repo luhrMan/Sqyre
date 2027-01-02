@@ -233,7 +233,7 @@ fn hub_button_can_be_disabled() {
     harness.run_steps(2);
     harness.click_label("Data Editor");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("General");
     harness.run_steps(2);
     crate::test_support::use_middle(&mut harness);
@@ -366,11 +366,11 @@ fn the_previewed_button_follows_its_form() {
 /// The hub being edited is on the desktop once, as its form has it.
 #[test]
 fn the_edited_hub_shows_once_as_its_form_has_it() {
-    use crate::test_support::{open_data_editor, show_left, show_right, use_middle};
+    use crate::test_support::{open_data_editor, show_list, show_right, use_middle};
 
     let (app, _dir) = fixture_app();
     let mut harness = open_data_editor(app);
-    show_left(&mut harness);
+    show_list(&mut harness);
     harness.click_label("General");
     harness.run_steps(2);
     use_middle(&mut harness);

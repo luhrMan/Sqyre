@@ -6,7 +6,7 @@ use sqyre_domain::{
     SearchArea, TagName, VariableDecl,
 };
 use sqyre_persist::{DataDir, InItem, InMacro, InProgram, Op, Settings};
-use sqyre_ui::{App, Command, Intent, Path, Segment, SidePanel};
+use sqyre_ui::{App, Command, Intent, Path, Segment, Submenu};
 
 use crate::data::{self, draft::DataDraft};
 use crate::macros::{MacroEdits, Shown};
@@ -242,52 +242,70 @@ pub(crate) fn open_data_editor(app: SqyreApp) -> sqyre_ui::test::Harness<SqyreAp
     harness
 }
 
-/// Open or close `side`'s panel, when it is not already so (`layout.md`).
-fn set_panel(harness: &mut sqyre_ui::test::Harness<SqyreApp>, side: SidePanel, open: bool) {
-    let now = *crate::settings::panel_open(&mut harness.state_mut().core.settings.value.ui, side);
-    if now == open {
+/// Open or close the right panel, when it is not already so (`layout.md`).
+fn set_right(harness: &mut sqyre_ui::test::Harness<SqyreApp>, open: bool) {
+    if harness.state().core.settings.value.ui.right_panel_open == open {
         return;
     }
-    match (side, open) {
-        // Its empty space, or its strip, opens it.
-        (SidePanel::Left, true) => harness.click_label("Show left panel"),
-        (SidePanel::Right, true) => harness.click_label("Show right panel"),
+    if open {
+        harness.click_label("Show right panel");
+    } else {
         // An open panel has no button of its own to close it.
-        (SidePanel::Left | SidePanel::Right, false) => {
-            harness.state_mut().apply(vec![side.toggle()]);
-        }
+        let intents = vec![sqyre_ui::toggle_right_panel()];
+        harness.state_mut().apply(intents);
     }
     harness.run_steps(2);
 }
 
 /// Have the right panel open from the start, for a test of its form.
 pub(crate) fn open_form(app: &mut SqyreApp) {
-    crate::settings::open_panel(&mut app.core, SidePanel::Right);
+    crate::settings::open_right_panel(&mut app.core);
 }
 
-/// Show the left panel when it is closed (`layout.md`).
-pub(crate) fn show_left(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
-    set_panel(harness, SidePanel::Left, true);
+/// Open the left bar's submenu that lists all the page has (`layout.md`).
+pub(crate) fn show_list(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    set_submenu(harness, Some(Submenu::List));
 }
 
-/// Hide the left panel so the middle can be used (`layout.md`).
-pub(crate) fn hide_left(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
-    set_panel(harness, SidePanel::Left, false);
+/// Close the left bar's submenu so the middle can be used (`layout.md`).
+pub(crate) fn hide_list(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    set_submenu(harness, None);
+}
+
+fn set_submenu(harness: &mut sqyre_ui::test::Harness<SqyreApp>, to: Option<Submenu>) {
+    if harness.state().submenu != to {
+        harness.state_mut().apply(vec![Intent::Submenu(to)]);
+        harness.run_steps(3);
+    }
+}
+
+/// Where the row called `label` stands in the open submenu: the left bar may
+/// have an icon of the same name.
+pub(crate) fn listed(harness: &sqyre_ui::test::Harness<SqyreApp>, label: &str) -> [f32; 4] {
+    let rects = harness.label_rects(label).into_iter();
+    let row = rects.max_by(|a, b| a[0].total_cmp(&b[0]));
+    row.unwrap_or_else(|| panic!("no row called {label}"))
+}
+
+/// Click the row called `label` in the open submenu.
+pub(crate) fn click_listed(harness: &mut sqyre_ui::test::Harness<SqyreApp>, label: &str) {
+    let [left, top, right, bottom] = listed(harness, label);
+    harness.click_at([(left + right) / 2.0, (top + bottom) / 2.0]);
 }
 
 /// Show the right panel so a form can be used (`layout.md`).
 pub(crate) fn show_right(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
-    set_panel(harness, SidePanel::Right, true);
+    set_right(harness, true);
 }
 
 /// Hide the right panel so the middle can be used (`layout.md`).
 pub(crate) fn hide_right(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
-    set_panel(harness, SidePanel::Right, false);
+    set_right(harness, false);
 }
 
-/// Hide both side panels so the middle can be used (`layout.md`).
+/// Close what stands over the middle so it can be used (`layout.md`).
 pub(crate) fn use_middle(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
-    hide_left(harness);
+    hide_list(harness);
     hide_right(harness);
 }
 

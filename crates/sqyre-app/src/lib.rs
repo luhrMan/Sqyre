@@ -63,7 +63,7 @@ pub const VERSION: &str = env!("SQYRE_VERSION");
 pub use android::{ActiveRun, AndroidKit, ShellEvents};
 pub use updates::AfterQuit;
 
-use sqyre_domain::LogType;
+use sqyre_domain::{kind, EntityId, LogType};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
@@ -73,7 +73,7 @@ use sqyre_bridges::Bridges;
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity, SidePanel,
+    App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity, Submenu,
     TreeNode,
 };
 
@@ -151,6 +151,8 @@ pub struct SqyreApp {
     shell_events: android::ShellEvents,
     overlay: OverlaySync,
     macros: MacroPage,
+    /// The open submenu of the left bar.
+    submenu: Option<Submenu>,
     /// The name being typed in the window's top row.
     title: NameEdit<TitleOf>,
     /// A delete awaiting its confirm prompt, with the message it shows.
@@ -246,7 +248,7 @@ impl SqyreApp {
         let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
         let lookup = Arc::new(LibraryLookup::new(snapshot));
         let mut cx = FrameCx::new(problems.clone());
-        settings::show_panels(&mut cx, &settings.ui);
+        settings::show_right_panel(&mut cx, &settings.ui);
         let macros = MacroPage::new(adapters.monitors.monitors().len(), &settings.ui);
         let data = DataPage::new(&settings.ui);
         let tray = adapters.tray.clone();
@@ -284,6 +286,7 @@ impl SqyreApp {
             tray_hidden: false,
             overlay,
             macros,
+            submenu: None,
             pending_delete: None,
             pending_replace: None,
             backup: BackupState::default(),
@@ -528,10 +531,14 @@ impl SqyreApp {
         // The icons are on its group headers and tree rows, the armed tags
         // on its switches, and its tree is the followed selection's.
         self.macros.refresh(&self.core);
+        // A group goes with the last macro in it.
+        if matches!(&self.submenu, Some(open) if !self.macros.has_submenu(open)) {
+            self.close_submenu();
+        }
         self.data.refresh(&self.core);
         // The icons are in the reference pickers.
         self.core.offer_library();
-        settings::show_panels(&mut self.core.cx, &self.core.settings.value.ui);
+        settings::show_right_panel(&mut self.core.cx, &self.core.settings.value.ui);
         // The followed selection's variables, and the item icons.
         self.sync_fields();
         // The armed tags pick the hotkeys.
@@ -575,6 +582,8 @@ impl SqyreApp {
         // The view says it again while the pointer stays.
         self.hovered_places.clear();
         self.sync_forms();
+        let naming = self.macros.renamed().is_some();
+        self.core.cx.set_submenu(self.submenu.clone(), naming);
         // The drafts that the forms opened or dropped.
         self.core.cx.set_ask_before_close(self.any_unsaved());
         // After the forms, which can report problems.
@@ -677,9 +686,10 @@ impl SqyreApp {
             Some(Surface::Templates) => self.open_templates(),
             Some(Surface::WindowPicker) => self.open_window_picker(path),
             Some(Surface::Logs) => self.open_logs(path),
-            // These open when something happens, not at a button.
+            // These open when something happens, not at a path.
             Some(
-                Surface::Chooser
+                Surface::Submenu
+                | Surface::Chooser
                 | Surface::KeyRecorder
                 | Surface::Recording
                 | Surface::Recorded
@@ -711,11 +721,12 @@ impl SqyreApp {
                     self.close_surface(Surface::WindowPicker);
                 }
             }
-            // egui closes the first three itself. The others have controls of
+            // egui closes the first four itself. The others have controls of
             // their own.
             Some(
                 Surface::Menu
                 | Surface::TreePopup
+                | Surface::Submenu
                 | Surface::Templates
                 | Surface::KeyRecorder
                 | Surface::Recording
@@ -736,6 +747,7 @@ impl SqyreApp {
             // of their own.
             Some(
                 Surface::TreePopup
+                | Surface::Submenu
                 | Surface::Templates
                 | Surface::Logs
                 | Surface::Palette
@@ -819,7 +831,7 @@ impl SqyreApp {
             }
             (Segment::Variable(id), _) => {
                 self.macros.select_variable(id);
-                settings::open_panel(&mut self.core, SidePanel::Right);
+                settings::open_right_panel(&mut self.core);
             }
             // What does not load has no identity, only its row in the list.
             (Segment::Index(row), PageKind::Data) => self.data.select_broken(row),
@@ -852,7 +864,7 @@ impl SqyreApp {
     pub(crate) fn select_data(&mut self, path: &Path) {
         self.data.select(&self.core, path);
         if !matches!(path.segments().last(), Some(Segment::Program(_))) {
-            settings::open_panel(&mut self.core, SidePanel::Right);
+            settings::open_right_panel(&mut self.core);
         }
     }
 
@@ -868,7 +880,7 @@ impl SqyreApp {
         } else {
             let selected = self.settings.select(&self.core.platform, path);
             if selected && self.settings.fills_right_panel() {
-                settings::open_panel(&mut self.core, SidePanel::Right);
+                settings::open_right_panel(&mut self.core);
             }
         }
     }
@@ -879,7 +891,7 @@ impl SqyreApp {
         let any = !rows.is_empty();
         self.macros.select_rows(rows);
         if any {
-            settings::open_panel(&mut self.core, SidePanel::Right);
+            settings::open_right_panel(&mut self.core);
         }
     }
 
@@ -942,7 +954,7 @@ impl SqyreApp {
             (Control::Zoom(press), _) => {
                 settings::zoom(&mut self.core.settings.value.ui, press);
             }
-            (Control::Panel(side), _) => settings::toggle_panel(&mut self.core, side),
+            (Control::RightPanel, _) => settings::toggle_right_panel(&mut self.core),
             (Control::Row(change), _) => {
                 let showing = self.showing(PageKind::Macros);
                 self.macros
@@ -1054,6 +1066,8 @@ impl SqyreApp {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);
             }
+            Intent::Submenu(Some(of)) => self.open_submenu(of),
+            Intent::Submenu(None) => self.leave_submenu(),
             Intent::Make(new) => self.make(new),
             Intent::SelectRows(rows) => self.select_rows(rows),
             Intent::Deselect(path) => self.deselect(&path),
@@ -1064,6 +1078,12 @@ impl SqyreApp {
             Intent::MoveActions(moved) => self.macros.move_actions(&mut self.core, &moved),
             Intent::GoTo(path) => self.go_to_problem(&path),
         }
+    }
+
+    /// Show the row of macro `id` in the whole list.
+    fn list_macro(&mut self, id: EntityId<kind::Macro>) {
+        self.open_submenu(Submenu::List);
+        self.macros.reveal(&self.core.library, id);
     }
 
     /// Go to the problem at `path`: open what hides it, select what holds
@@ -1082,17 +1102,14 @@ impl SqyreApp {
         if path.is_root() {
             return;
         }
-        // One side panel stays open, so only what is fixed in the list
-        // itself opens the left one. Selecting a form's thing opens the right.
+        // Only what is wrong with a macro itself is marked in the list alone.
+        // Selecting a form's thing opens the right panel.
         let holder = path.without_fields();
         if path.program_id().is_some() {
             self.show_page(PageKind::Data);
             self.data.reveal(&self.core, &holder);
             self.select(&holder);
             self.data.reveal(&self.core, &holder);
-            if matches!(holder.segments().last(), Some(Segment::Program(_))) {
-                settings::open_panel(&mut self.core, SidePanel::Left);
-            }
         } else if let Some(id) = path.variable_id() {
             self.show_page(PageKind::Macros);
             self.macros.reveal_variable(&mut self.core, id);
@@ -1102,13 +1119,12 @@ impl SqyreApp {
             // A macro's own root has no row, only the macro has.
             if self.macros.reveal_action(&mut self.core, id) {
                 self.select(&holder);
-            } else {
-                settings::open_panel(&mut self.core, SidePanel::Left);
+            } else if let Some(of) = self.macros.selected() {
+                self.list_macro(of);
             }
         } else if let Some(id) = path.macro_id() {
             self.show_page(PageKind::Macros);
-            settings::open_panel(&mut self.core, SidePanel::Left);
-            self.macros.reveal(&self.core.library, id);
+            self.list_macro(id);
             self.macros.select_macro(&self.core, id);
             self.select(&holder);
         } else if settings::section_holding(path).is_some() {
@@ -1117,10 +1133,6 @@ impl SqyreApp {
         } else {
             if let Some(page) = PageKind::of_place(path) {
                 self.show_page(page);
-            }
-            if matches!(path.segments().last(), Some(Segment::Index(_))) {
-                // What does not load has only its row in the list.
-                settings::open_panel(&mut self.core, SidePanel::Left);
             }
             self.select(path);
         }
@@ -1169,8 +1181,12 @@ impl SqyreApp {
                 self.macros.copy(&self.core, path);
             }
             Command::Cut => self.cut_actions(path),
-            Command::New if self.page == PageKind::Data => self.data.new_at(&mut self.core, path),
+            Command::New if self.page == PageKind::Data => {
+                self.close_submenu();
+                self.data.new_at(&mut self.core, path);
+            }
             Command::New if templates::is_pick(path) => {
+                self.close_submenu();
                 if let Some(id) = self.macros.add_template(&mut self.core, path) {
                     self.refresh_if_changed();
                     self.macros.reveal(&self.core.library, id);
